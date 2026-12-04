@@ -23,12 +23,12 @@ loc_load_from_mem(struct loc *loc, struct alloc alloc, void *data, usize size)
 	mcpy(&header, bytes, sizeof(header));
 
 	if(header.magic != LOC_MAGIC || header.version != LOC_VERSION) {
-		log_error("loc", "bad magic or version %u", header.version);
+		log_error("loc", "bad magic or version %d", (int)header.version);
 		return false;
 	}
 
 	if(header.lang_count == 0 || header.lang_count > LOC_LANGS_MAX || sizeof(header) + sizeof(struct loc_lang_entry) * header.lang_count > size) {
-		log_error("loc", "bad language count %u", header.lang_count);
+		log_error("loc", "bad language count %d", (int)header.lang_count);
 		return false;
 	}
 
@@ -59,7 +59,7 @@ b32
 loc_lang_set_from_mem(struct loc *loc, struct alloc alloc, void *data, usize size, i32 lang)
 {
 	if(lang < 0 || (u32)lang >= loc->lang_count) {
-		log_error("loc", "bad language index %d", lang);
+		log_error("loc", "bad language index %d", (int)lang);
 		return false;
 	}
 
