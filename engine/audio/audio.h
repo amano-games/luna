@@ -87,11 +87,8 @@ struct mus_channel {
 	struct asset_stream stream;
 	u32 total_bytes_file;
 	struct adpcm adpcm;
-#if PD_DEVICE
-	u8 chunk[256];
-#else
+	u32 chunk_len;
 	u8 chunk[2048];
-#endif
 	struct asset_handle path_handle;
 	i32 trg_vol_q8;
 	b32 looping;
