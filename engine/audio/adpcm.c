@@ -3,23 +3,36 @@
 #include "base/intrin.h"
 #include "base/utils.h"
 
-static inline i32 adpcm_advance_step(struct adpcm *adpcm);
-static inline i32 adpcm_step(u8 step, i16 *history, i16 *step_size);
 static i32 adpcm_step(u8 step, i16 *history, i16 *step_size);
-static i32 adpcm_advance_to(struct adpcm *adpcm, u32 pos);
-static i32 adpcm_advance_step(struct adpcm *adpcm);
+
+static const u8 ADPCM_T_STEP[8] = {57, 57, 57, 57, 77, 102, 128, 153};
+
+static inline void
+adpcm_dec_step(struct adpcm_dec *dec)
+{
+	dec->pos++;
+	if(!dec->nibble) {
+		dec->curr_byte = dec->data[dec->data_pos++];
+	}
+	u32 b = (dec->curr_byte << dec->nibble) >> 4;
+	dec->nibble ^= 4;
+
+	i32 s            = (i32)(b & 7);
+	i32 d            = ((1 + (s << 1)) * dec->step_size) >> 3;
+	i32 v            = ssat_i16(dec->history + ((b & 8) ? -d : +d));
+	dec->step_size   = clamp_i32((ADPCM_T_STEP[s] * dec->step_size) >> 6, 127, 24576);
+	dec->history     = v;
+	dec->curr_sample = v;
+}
 
 void
 adpcm_reset_to_start(struct adpcm *adpcm)
 {
-	adpcm->step_size   = 127;
-	adpcm->history     = 0;
-	adpcm->nibble      = 0;
-	adpcm->pos         = 0;
+	adpcm->dec = (struct adpcm_dec){
+		.data      = adpcm->dec.data,
+		.step_size = 127,
+	};
 	adpcm->pos_pitched = 0;
-	adpcm->curr_sample = 0;
-	adpcm->data_pos    = 0;
-	adpcm->curr_byte   = 0;
 }
 
 void
@@ -38,54 +51,52 @@ void
 adpcm_playback_nonpitch_silent(struct adpcm *adpcm, i32 len)
 {
 	adpcm->pos_pitched += len;
-	adpcm_advance_to(adpcm, adpcm->pos_pitched);
+	dbg_assert(adpcm->pos_pitched < adpcm->len);
+	struct adpcm_dec dec = adpcm->dec;
+	while(dec.pos < adpcm->pos_pitched) {
+		adpcm_dec_step(&dec);
+	}
+	adpcm->dec = dec;
 }
 
+// TODO: Support stereo
 void
 adpcm_playback(struct adpcm *adpcm, i16 *lb, i16 *rb, i32 len)
 {
-	i16 *l = lb;
-	for(i32 i = 0; i < len; i++, l++) {
-		u32 p = (++adpcm->pos_pitched * adpcm->ipitch_q8) >> 8;
-		i32 v = (adpcm_advance_to(adpcm, p) * adpcm->vol_q8) >> 8;
-		*l    = ssat_i16((i32)*l + v);
+	struct adpcm_dec dec = adpcm->dec;
+	u32 pos_pitched      = adpcm->pos_pitched;
+	u32 ipitch_q8        = adpcm->ipitch_q8;
+	i32 vol_q8           = adpcm->vol_q8;
+
+	for(i32 i = 0; i < len; i++) {
+		u32 p = (++pos_pitched * ipitch_q8) >> 8;
+		dbg_assert(p < adpcm->len);
+		while(dec.pos < p) {
+			adpcm_dec_step(&dec);
+		}
+		i32 v = (dec.curr_sample * vol_q8) >> 8;
+		lb[i] = (i16)ssat_i16((i32)lb[i] + v);
 	}
+
+	adpcm->pos_pitched = pos_pitched;
+	adpcm->dec         = dec;
 }
 
 void
 adpcm_playback_nonpitch(struct adpcm *adpcm, i16 *lb, i16 *rb, i32 len)
 {
-	i16 *l = lb;
-	adpcm->pos_pitched += len;
-	for(i32 i = 0; i < len; i++, l++) {
-		i32 v = (adpcm_advance_step(adpcm) * adpcm->vol_q8) >> 8;
-		*l    = ssat_i16((i32)*l + v);
-	}
-}
+	dbg_assert(adpcm->dec.pos + (u32)len < adpcm->len);
+	struct adpcm_dec dec = adpcm->dec;
+	i32 vol_q8           = adpcm->vol_q8;
+	adpcm->pos_pitched   = adpcm->pos_pitched + len;
 
-static i32
-adpcm_advance_to(struct adpcm *adpcm, u32 pos)
-{
-	dbg_assert(pos < adpcm->len);
-	dbg_assert(adpcm->pos <= pos);
-	while(adpcm->pos < pos) { // can't savely skip any samples with ADPCM
-		adpcm_advance_step(adpcm);
+	for(i32 i = 0; i < len; i++) {
+		adpcm_dec_step(&dec);
+		i32 v = (dec.curr_sample * vol_q8) >> 8;
+		lb[i] = (i16)ssat_i16((i32)lb[i] + v);
 	}
-	return adpcm->curr_sample;
-}
 
-static i32
-adpcm_advance_step(struct adpcm *adpcm)
-{
-	dbg_assert(adpcm->pos + 1 < adpcm->len);
-	adpcm->pos++;
-	if(!adpcm->nibble) {
-		adpcm->curr_byte = adpcm->data[adpcm->data_pos++];
-	}
-	u32 b = (adpcm->curr_byte << adpcm->nibble) >> 4;
-	adpcm->nibble ^= 4;
-	adpcm->curr_sample = adpcm_step(b, &adpcm->history, &adpcm->step_size);
-	return adpcm->curr_sample;
+	adpcm->dec = dec;
 }
 
 // an ADPCM function to advance the sample decoding
@@ -93,12 +104,10 @@ adpcm_advance_step(struct adpcm *adpcm)
 static i32
 adpcm_step(u8 step, i16 *history, i16 *step_size)
 {
-	static const u8 t_step[8] = {57, 57, 57, 57, 77, 102, 128, 153};
-
 	i32 s      = step & 7;
 	i32 d      = ((1 + (s << 1)) * *step_size) >> 3;
 	i32 v      = ssat_i16((i32)*history + ((step & 8) ? -d : +d));
-	*step_size = clamp_i32((t_step[s] * *step_size) >> 6, 127, 24576);
+	*step_size = clamp_i32((ADPCM_T_STEP[s] * *step_size) >> 6, 127, 24576);
 	*history   = v;
 	return v;
 }

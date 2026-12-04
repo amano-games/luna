@@ -2,21 +2,25 @@
 
 #include "base/types.h"
 
+struct adpcm_dec {
+	const u8 *data; // pointer to sample data (2x 4 bit samples per byte)
+	u32 data_pos;   // index in data array
+	u32 pos;        // current sample index in original buffer
+	u32 nibble;
+	u32 curr_byte; // current byte value of the sample
+	i32 history;
+	i32 step_size;
+	i32 curr_sample; // current decoded i16 sample value
+};
+
 struct adpcm {
-	u8 *data;        // pointer to sample data (2x 4 bit samples per byte)
+	struct adpcm_dec dec;
 	u32 len;         // number of samples
 	u32 len_pitched; // length of pitched buffer
-	u32 data_pos;    // index in data array
-	u32 pos;         // current sample index in original buffer
 	u32 pos_pitched; // current sample index in pitched buffer
-	i16 history;
 	u16 pitch_q8;
 	u16 ipitch_q8;
-	i16 step_size;
-	u8 nibble;
-	u8 curr_byte;    // current byte value of the sample
-	i16 curr_sample; // current decoded i16 sample value
-	i16 vol_q8;      // playback volume in Q8
+	i16 vol_q8; // playback volume in Q8
 };
 
 void adpcm_reset_to_start(struct adpcm *adpcm);
