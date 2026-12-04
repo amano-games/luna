@@ -15,7 +15,7 @@ static void aud_push_cmd(struct aud_cmd aud_cmd);
 static inline u32 aud_cmd_next_index(u32 i);
 
 static void mus_channel_playback(struct mus_channel *mc, i16 *lb, i16 *rb, i32 len);
-static void mus_channel_playback_part(struct mus_channel *mc, i16 *lb, i16 *rb, i32 len);
+static b32 mus_channel_playback_part(struct mus_channel *mc, i16 *lb, i16 *rb, i32 len);
 static void mus_channel_stop(struct mus_channel *mc);
 
 static void sfx_channel_playback(struct sfx_channel *sc, i16 *lbuf, i16 *rbuf, i32 len);
@@ -140,6 +140,7 @@ aud_cmds_flush(struct alloc scratch)
 				asset_stream_close(&mc->stream);
 				break;
 			}
+			mc->chunk_len        = 0;
 			adpcm->data          = mc->chunk;
 			adpcm->len           = num_samples;
 			adpcm->vol_q8        = cmd->vol_q8;
@@ -292,37 +293,53 @@ mus_channel_playback(struct mus_channel *mc, i16 *lb, i16 *rb, i32 len)
 
 	struct adpcm *adpcm = &mc->adpcm;
 	i32 l               = min_i32(len, adpcm->len_pitched - adpcm->pos_pitched - 1);
-	mus_channel_playback_part(mc, lb, rb, l);
+	if(!mus_channel_playback_part(mc, lb, rb, l)) {
+		mus_channel_stop(mc);
+		return;
+	}
 
 	if(adpcm->pos_pitched < adpcm->len_pitched - 1) return;
 
 	if(mc->looping) { // loop back to start
 		adpcm_reset_to_start(adpcm);
+		mc->chunk_len = 0;
 		asset_stream_seek(&mc->stream, sizeof(u32));
-		mus_channel_playback_part(mc, &lb[l], rb ? &rb[l] : NULL, len - l);
+		if(!mus_channel_playback_part(mc, &lb[l], rb ? &rb[l] : NULL, len - l)) {
+			mus_channel_stop(mc);
+		}
 	} else {
 		mus_channel_stop(mc);
 	}
 }
 
-static void
+static b32
 mus_channel_playback_part(struct mus_channel *mc, i16 *lb, i16 *rb, i32 len)
 {
-	if(len <= 0) return;
+	if(len <= 0) return true;
 
 	struct adpcm *adpcm = &mc->adpcm;
-	adpcm->data_pos     = 0;
 
 	dbg_assert(adpcm->pos_pitched == adpcm->pos);
+
 	u32 pos_new = adpcm->pos + len;
 	u32 bneeded = (pos_new - adpcm->pos + (adpcm->nibble == 0)) >> 1;
 
-	if(bneeded) {
-		u32 ft    = (u32)mc->stream.cursor;
-		u32 fnewt = ft + bneeded;
-		dbg_assert(fnewt <= mc->total_bytes_file);
-		dbg_assert(bneeded <= sizeof(mc->chunk));
-		asset_stream_read(&mc->stream, mc->chunk, bneeded);
+	if(adpcm->data_pos + bneeded > mc->chunk_len) {
+		u32 kept = mc->chunk_len - adpcm->data_pos;
+
+		mmov(mc->chunk, mc->chunk + adpcm->data_pos, kept);
+
+		adpcm->data_pos = 0;
+		mc->chunk_len   = kept;
+
+		u32 file_left = mc->total_bytes_file - (u32)mc->stream.cursor;
+		u32 want      = MIN((u32)sizeof(mc->chunk) - kept, file_left);
+		if(want) {
+			i32 n = asset_stream_read(&mc->stream, mc->chunk + kept, want);
+			if(n > 0) mc->chunk_len += (u32)n;
+		}
+
+		if(bneeded > mc->chunk_len) return false;
 	}
 
 	if(adpcm->vol_q8) {
@@ -331,10 +348,12 @@ mus_channel_playback_part(struct mus_channel *mc, i16 *lb, i16 *rb, i32 len)
 		// save some cycles on silent parallel music channels
 		adpcm_playback_nonpitch(adpcm, lb, rb, len);
 	}
-	// dbg_assert((adpcm->data_pos - data_pos_prev) == bneeded);
+
 	dbg_assert(adpcm->pos == pos_new);
-	dbg_assert(adpcm->data_pos == bneeded);
+	dbg_assert(adpcm->data_pos <= mc->chunk_len);
 	dbg_assert(adpcm->pos_pitched == adpcm->pos);
+
+	return true;
 }
 
 u32
