@@ -199,32 +199,6 @@ gfx_spr_8b(
 }
 
 void
-gfx_spr_cpy(struct gfx_ctx ctx, struct tex_rec src, i32 px, i32 py, i32 flip)
-{
-	if(ctx.dst.fmt == TEX_FMT_8B_INDEX) {
-		gfx_spr_8b(ctx, src, px, py, flip, SPR_MODE_COPY);
-	} else {
-		dbg_assert(src.t.fmt != TEX_FMT_8B_INDEX);
-		dbg_assert(ctx.dst.fmt == TEX_FMT_1B_OPAQUE);
-
-		if(src.t.fmt == TEX_FMT_1B_OPAQUE) {
-			if(flip & SPR_FLIP_X) {
-				gfx_spr_d_s_fx_copy(ctx, src, px, py, flip, 0);
-			} else {
-				gfx_spr_d_s_copy(ctx, src, px, py, flip, 0);
-			}
-		} else {
-			dbg_assert(src.t.fmt == TEX_FMT_1B_MASK);
-			if(flip & SPR_FLIP_X) {
-				gfx_spr_sm_fx_copy(ctx, src, px, py, flip, 0);
-			} else {
-				gfx_spr_sm_copy(ctx, src, px, py, flip, 0);
-			}
-		}
-	}
-}
-
-void
 gfx_spr_d_s_cpy_fast(struct gfx_ctx ctx, struct tex src, i32 px, i32 py)
 {
 	dbg_assert(src.fmt == TEX_FMT_1B_OPAQUE);
@@ -307,7 +281,20 @@ gfx_spr(struct gfx_ctx ctx, struct tex_rec src, i32 px, i32 py, enum spr_flip fl
 
 		if(dst_fmt == TEX_FMT_1B_OPAQUE) {
 			if(mode == SPR_MODE_COPY) {
-				gfx_spr_cpy(ctx, src, px, py, flip);
+				if(src_fmt == TEX_FMT_1B_OPAQUE) {
+					if(flip & SPR_FLIP_X) {
+						gfx_spr_d_s_fx_copy(ctx, src, px, py, flip, 0);
+					} else {
+						gfx_spr_d_s_copy(ctx, src, px, py, flip, 0);
+					}
+				} else {
+					dbg_assert(src_fmt == TEX_FMT_1B_MASK);
+					if(flip & SPR_FLIP_X) {
+						gfx_spr_sm_fx_copy(ctx, src, px, py, flip, 0);
+					} else {
+						gfx_spr_sm_copy(ctx, src, px, py, flip, 0);
+					}
+				}
 			} else if(src_fmt == TEX_FMT_1B_OPAQUE) {
 				gfx_spr_d_s(ctx, src, px, py, flip, mode);
 			} else {
