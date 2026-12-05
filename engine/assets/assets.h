@@ -68,6 +68,48 @@ i32 asset_bet_load(struct alloc scratch, str8 path, struct bet *bet);
 i32 asset_bet_get_id(str8 path);
 
 struct tex_rec asset_tex_rec(i32 id, i32 x, i32 y, i32 w, i32 h);
+struct tex_rec asset_tex_cell_rec(i32 id, struct tex_atlas atlas, i32 cell);
 struct tex_patch asset_tex_patch(i32 id, i32 x, i32 y, i32 w, i32 h, i32 ml, i32 mr, i32 mt, i32 mb);
+
+static inline v2_i32
+tex_atlas_cell_pos(struct tex_atlas atlas, i32 cell)
+{
+	v2_i32 res = {0};
+	if(atlas.dir == TEX_ATLAS_DIR_VERTICAL) {
+		res.y = cell * atlas.cell_h;
+	} else {
+		res.x = cell * atlas.cell_w;
+	}
+	return res;
+}
+
+static inline i32
+tex_atlas_cell_count(struct tex_atlas atlas, struct tex tex)
+{
+	if(atlas.cell_w == 0 || atlas.cell_h == 0) { return 1; }
+	if(atlas.dir == TEX_ATLAS_DIR_VERTICAL) { return tex.h / atlas.cell_h; }
+	return tex.w / atlas.cell_w;
+}
+
+static inline void
+tex_rec_cell_set(struct tex_rec *rec, enum tex_atlas_dir dir, i32 cell)
+{
+	if(dir == TEX_ATLAS_DIR_VERTICAL) {
+		rec->r.x = 0;
+		rec->r.y = cell * rec->r.h;
+	} else {
+		rec->r.x = cell * rec->r.w;
+		rec->r.y = 0;
+	}
+}
+
+static inline i32
+tex_rec_cell_count(struct tex_rec rec, enum tex_atlas_dir dir)
+{
+	if(rec.r.w <= 0 || rec.r.h <= 0) { return 1; }
+	if(dir == TEX_ATLAS_DIR_VERTICAL) { return rec.t.h / rec.r.h; }
+	return rec.t.w / rec.r.w;
+}
+
 enum asset_type asset_path_get_type(str8 path);
 str8 asset_path_to_full_path(struct alloc scratch, struct str8 path);

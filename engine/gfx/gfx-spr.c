@@ -290,6 +290,9 @@ gfx_spr(struct gfx_ctx ctx, struct tex_rec src, i32 px, i32 py, enum spr_flip fl
 	if(!src.t.px1b) return;
 	if(mode == SPR_MODE_HIDDEN) { return; }
 
+	dbg_assert(src.r.x >= 0 && src.r.y >= 0);
+	dbg_assert(src.r.x + src.r.w <= src.t.w && src.r.y + src.r.h <= src.t.h);
+
 	enum tex_fmt src_fmt = src.t.fmt;
 	enum tex_fmt dst_fmt = ctx.dst.fmt;
 

@@ -265,9 +265,9 @@ asset_db_tex_atlas_push(struct asset_db *db, str8 path, struct tex_atlas atlas)
 		if(row->cell_w && atlas.cell_w) {
 			dbg_assert(row->cell_w == atlas.cell_w);
 			dbg_assert(row->cell_h == atlas.cell_h);
+			dbg_assert(row->dir == atlas.dir);
 		} else if(atlas.cell_w) {
-			row->cell_w = atlas.cell_w;
-			row->cell_h = atlas.cell_h;
+			*row = atlas;
 		}
 
 		return value;

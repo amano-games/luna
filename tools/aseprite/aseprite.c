@@ -25,6 +25,7 @@ aseprite_to_atlas(const ase_t *ase, const str8 out_path, struct alloc scratch)
 	struct tex_atlas atlas = {
 		.cell_w = (u16)ase->w,
 		.cell_h = (u16)ase->h,
+		.dir    = TEX_ATLAS_DIR_HORIZONTAL,
 	};
 
 	i32 tex_w = ase->w * ase->frame_count;

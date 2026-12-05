@@ -274,10 +274,25 @@ tsj_handle_tile(
 		res.atlas.cell_h = (u16)res.tex_size.y;
 	}
 
+	res.atlas.dir = TEX_ATLAS_DIR_HORIZONTAL;
+	if(res.atlas.cell_w == res.tex_size.x && res.atlas.cell_h < res.tex_size.y) {
+		res.atlas.dir = TEX_ATLAS_DIR_VERTICAL;
+	} else if(res.atlas.cell_h != res.tex_size.y) {
+		log_error(
+			"tsj",
+			"%.*s: grid sheets are not supported, cell %dx%d image %dx%d",
+			str8_spread(res.src_path),
+			(int)res.atlas.cell_w,
+			(int)res.atlas.cell_h,
+			(int)res.tex_size.x,
+			(int)res.tex_size.y);
+		dbg_assert(0);
+	}
+
 	for(ssize j = 0; j < arr_len(res.clips); ++j) {
 		struct animation_clip *clip = res.clips + j;
 		if(clip->tracks[0].frames.len == 0 && res.atlas.cell_w) {
-			ssize cells_count          = res.tex_size.x / res.atlas.cell_w;
+			ssize cells_count          = res.atlas.dir == TEX_ATLAS_DIR_VERTICAL ? res.tex_size.y / res.atlas.cell_h : res.tex_size.x / res.atlas.cell_w;
 			clip->tracks[0].frames.len = cells_count;
 			for(ssize k = 0; k < cells_count; ++k) {
 				clip->tracks[0].frames.items[k] = k;

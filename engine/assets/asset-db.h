@@ -43,9 +43,18 @@ struct animation_slice {
 	u32 size;
 };
 
+enum tex_atlas_dir {
+	TEX_ATLAS_DIR_HORIZONTAL,
+	TEX_ATLAS_DIR_VERTICAL,
+
+	TEX_ATLAS_DIR_NUM_COUNT,
+};
+
 struct tex_atlas {
 	u16 cell_w;
 	u16 cell_h;
+	u8 dir;
+	u8 pad;
 };
 
 // path_id is path_table.arr index so id -> str8 skips the hash table.

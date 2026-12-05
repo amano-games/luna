@@ -559,6 +559,24 @@ asset_tex_rec(i32 id, i32 x, i32 y, i32 w, i32 h)
 	return res;
 }
 
+struct tex_rec
+asset_tex_cell_rec(i32 id, struct tex_atlas atlas, i32 cell)
+{
+	struct tex_rec res = {0};
+	res.t              = asset_db_tex_get_by_id(&ASSETS.db, id).tex;
+	if(atlas.cell_w == 0 || atlas.cell_h == 0) {
+		res.r.w = res.t.w;
+		res.r.h = res.t.h;
+		return res;
+	}
+	v2_i32 p = tex_atlas_cell_pos(atlas, cell);
+	res.r.x  = p.x;
+	res.r.y  = p.y;
+	res.r.w  = atlas.cell_w;
+	res.r.h  = atlas.cell_h;
+	return res;
+}
+
 struct tex_patch
 asset_tex_patch(i32 id, i32 x, i32 y, i32 w, i32 h, i32 ml, i32 mr, i32 mt, i32 mb)
 {
