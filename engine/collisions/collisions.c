@@ -212,24 +212,6 @@ col_circle_to_poly(struct col_cir a, col_poly b, struct col_transform *bx)
 }
 
 int
-col_aabb_to_aabb(
-	f32 x1a,
-	f32 y1a,
-	f32 x2a,
-	f32 y2a,
-	f32 x1b,
-	f32 y1b,
-	f32 x2b,
-	f32 y2b)
-{
-	c2AABB c2a = {.min = {x1a, y1a}, .max = {x2a, y2a}};
-	c2AABB c2b = {.min = {x1b, y1b}, .max = {x2b, y2b}};
-
-	int r = c2AABBtoAABB(c2a, c2b);
-	return r;
-}
-
-int
 col_aabb_to_poly(f32 x1a, f32 y1a, f32 x2a, f32 y2a, col_poly b)
 {
 	// WARN: slow because we do the manifold

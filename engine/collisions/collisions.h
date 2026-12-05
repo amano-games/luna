@@ -179,7 +179,16 @@ int col_circle_to_aabb(f32 x, f32 y, f32 r, f32 x1, f32 y1, f32 x2, f32 y2);
 i32 col_circle_to_capsule(f32 x, f32 y, f32 r, struct col_capsule b);
 int col_circle_to_poly(struct col_cir a, col_poly b, struct col_transform *bx);
 
-int col_aabb_to_aabb(f32 x1a, f32 y1a, f32 x2a, f32 y2a, f32 x1b, f32 y1b, f32 x2b, f32 y2b);
+static inline int
+col_aabb_to_aabb(f32 x1a, f32 y1a, f32 x2a, f32 y2a, f32 x1b, f32 y1b, f32 x2b, f32 y2b)
+{
+	int d0 = x2b < x1a;
+	int d1 = x2a < x1b;
+	int d2 = y2b < y1a;
+	int d3 = y2a < y1b;
+	return !(d0 | d1 | d2 | d3);
+}
+
 int col_aabb_to_poly(f32 x1a, f32 y1a, f32 x2a, f32 y2a, col_poly b);
 
 struct col_toi col_circle_toi(struct col_cir a, v2 va, struct col_shape b, v2 vb);

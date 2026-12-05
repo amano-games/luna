@@ -3,6 +3,8 @@
 #include "engine/collisions/collisions.h"
 #include "base/mem.h"
 #include "base/types.h"
+#include "base/arr.h"
+#include "base/dbg.h"
 
 struct ss_cell {
 	i16 x;
@@ -29,4 +31,18 @@ struct ss_item {
 };
 
 void ss_grid_gen(struct ss_grid *grid, struct ss_item *items, ssize items_count, struct alloc alloc);
-struct ss_cell *ss_grid_get(struct ss_grid *grid, i32 x, i32 y);
+static inline struct ss_cell *
+ss_grid_get(struct ss_grid *grid, i32 x, i32 y)
+{
+	i32 index = 0;
+	i32 mx    = x + grid->x_offset;
+	i32 my    = y + grid->y_offset;
+	if(mx >= (i32)grid->columns) { return NULL; }
+	if(my >= (i32)grid->rows) { return NULL; }
+	index = (my * grid->columns) + mx;
+	dbg_assert(mx < (i32)grid->columns);
+	dbg_assert(my < (i32)grid->rows);
+	dbg_assert(index >= 0 && index < (i32)arr_len(grid->cells));
+	struct ss_cell *cell = grid->cells + index;
+	return cell;
+}
