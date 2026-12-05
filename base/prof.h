@@ -59,6 +59,7 @@
 #define PROF_ANCHORS_SIZE         (PROF ? PROF_ANCHORS_MAX : 1) // number of unique zones allowed in the entire application
 #define PROF_FRAMES_SIZE          (PROF ? 64 : 1)               // number of call depth allowed
 #define PROF_INT_ZERO_THRESHHOLD  0.25f                         // threshhold for a moving average of an integer to be at zero
+#define PROF_ZONE_ZERO_US         0.5f
 #define PROF_CALIBRATE_LOOP_COUNT 1000
 #define PROF_DRW_ROW_PAD          1
 
@@ -389,6 +390,15 @@ prof_upd(b32 record_data)
 				struct prof_anchor_hist *h = &prof->anchors_hist[i];
 				const char *label          = prof->anchor_labels[i];
 
+				if(a->hit_count == 0 &&
+					prof->update_idx >= PROF_THROWAWAY_UPDATES_COUNT &&
+					h->hit_count.values[PROF_SMOOTH_SLOW] == 0.0f) {
+					if(hist_slot) {
+						hist_slot->anchors[i] = *a;
+					}
+					continue;
+				}
+
 				if(prof->update_idx < PROF_THROWAWAY_UPDATES_COUNT) {
 					prof_history_scalar_eternity(&h->us_exclusive, (f32)a->us_exclusive);
 					prof_history_scalar_eternity(&h->us_inclusive, (f32)a->us_inclusive);
@@ -402,6 +412,12 @@ prof_upd(b32 record_data)
 					if(a->hit_count != 0) {
 						h->us_inclusive_min = MIN(h->us_inclusive_min, a->us_inclusive);
 						h->us_inclusive_max = MAX(h->us_inclusive_max, a->us_inclusive);
+					} else if(
+						h->hit_count.values[PROF_SMOOTH_SLOW] < PROF_INT_ZERO_THRESHHOLD &&
+						h->us_inclusive.values[PROF_SMOOTH_SLOW] < PROF_ZONE_ZERO_US) {
+						prof_history_scalar_eternity(&h->us_exclusive, 0.0f);
+						prof_history_scalar_eternity(&h->us_inclusive, 0.0f);
+						prof_history_scalar_eternity(&h->hit_count, 0.0f);
 					}
 				}
 
