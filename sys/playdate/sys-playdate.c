@@ -78,7 +78,8 @@ int sys_pd_update(void *user);
 int sys_pd_audio(void *ctx, i16 *lbuf, i16 *rbuf, int len);
 static inline u32 sys_pd_sec_to_us(f32 sec);
 
-#define PD_SEC_TO_US_MAX 4000u // 4000 * MILLION_U32 stays inside u32 (max ~4295)
+#define PD_SEC_TO_US_MAX    4000u // 4000 * MILLION_U32 stays inside u32 (max ~4295)
+#define PD_ELAPSED_RESET_US (16u * MILLION_U32)
 
 int
 eventHandler(PlaydateAPI *pd, PDSystemEvent event, u32 arg)
@@ -192,12 +193,11 @@ sys_pd_update_rows(i32 from_incl, i32 to_incl)
 int
 sys_pd_update(void *pd)
 {
-	f32 sec      = PD_SYS_GET_ELAPSED_TIME();
-	u32 delta_us = sys_pd_sec_to_us(sec);
-
-	PD_STATE.us_monotonic += delta_us;
-
-	PD_SYS_RESET_ELAPSED_TIME();
+	u32 elapsed_us = sys_pd_sec_to_us(PD_SYS_GET_ELAPSED_TIME());
+	if(elapsed_us >= PD_ELAPSED_RESET_US) {
+		PD_STATE.us_monotonic += elapsed_us;
+		PD_SYS_RESET_ELAPSED_TIME();
+	}
 
 	// Playdate: `setRefreshRate(0)` and the OS waits `rows_dirtied/240 * 20ms` (panel ceiling 50 fps).
 	// `sys_pd_update` must always `sys_pd_update_rows(0, 239)` and return 1, even when the render gate
@@ -212,6 +212,8 @@ sys_pd_update(void *pd)
 int
 sys_pd_audio(void *ctx, i16 *lbuf, i16 *rbuf, int len)
 {
+	// TODO: sys_time_us() here can race sys_pd_update's
+	// fold + resetElapsedTime() and count the elapsed time twice.
 #if PROF
 	u64 t0 = sys_time_us();
 #endif

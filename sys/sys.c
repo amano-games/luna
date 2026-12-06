@@ -204,10 +204,10 @@ sys_msg_set(str8 str)
 // Drop the wall-clock gap that accumulated while the update callback was not running
 // (system menu, sleep, or a long app_init) instead of letting it become catch-up ticks.
 //
-// Deliberately no resetElapsedTime() here: sys_time_us() reads elapsed without
-// resetting, so the gap stays pending and the next sys_pd_update folds the same value
-// into us_monotonic before resetting. last_time_us already accounts for it, so the
-// next time_delta comes out small. Adding a reset would double-subtract.
+// Deliberately no resetElapsedTime() here: sys_time_us() counts the gap whether or not
+// sys_pd_update has folded it into us_monotonic yet (it only resets every
+// PD_ELAPSED_RESET_US). last_time_us already accounts for it, so the next time_delta
+// comes out small. Adding a reset would double-subtract.
 void
 sys_timing_reset(void)
 {
