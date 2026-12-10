@@ -96,6 +96,10 @@ struct sokol_state {
 	struct marena marena;
 	struct alloc alloc;
 
+#if defined(SOKOL_RECORDING_ENABLED)
+	struct marena recording_marena;
+#endif
+
 	sg_pipeline pip;
 	sg_bindings bind;
 	sg_pass_action pass_action;
@@ -191,11 +195,7 @@ sokol_main(i32 argc, char **argv)
 
 	{
 		usize mem_size = MMEGABYTE(1);
-#if defined(SOKOL_RECORDING_ENABLED)
-		// Holds the default 120 seconds at 50 FPS with a 400x720 framebuffer.
-		mem_size += MMEGABYTE(256);
-#endif
-		void *mem = sys_alloc(NULL, mem_size, MEM_ALIGN_PD_CACHE);
+		void *mem      = sys_alloc(NULL, mem_size, MEM_ALIGN_PD_CACHE);
 		if(!mem) {
 			log_error("sokol", "Failed to allocate host arena");
 			return (sapp_desc){0};
@@ -252,10 +252,18 @@ sokol_main(i32 argc, char **argv)
 #if defined(SOKOL_RECORDING_ENABLED)
 	{
 		// TODO: use sys_ups_target_get and when fps is changed change recording
-		u32 ups                     = SYS_DEFAULT_UPS;
-		ssize frames                = (ssize)ups * SOKOL_STATE.opts.recording.seconds_count;
-		struct alloc alloc          = SOKOL_STATE.alloc;
+		u32 ups          = SYS_DEFAULT_UPS;
+		ssize frames     = (ssize)ups * MAX(SOKOL_STATE.opts.recording.seconds_count, 1);
+		ssize frame_size = tex_mem_size(sys_resolution.x, sys_resolution.y, TEX_FMT_1B_OPAQUE) + MEM_ALIGN_PD_CACHE;
+		ssize mem_size   = (frames + 1) * frame_size + frames * (ssize)(sizeof(struct tex) + sizeof(f32)) + MKILOBYTE(64);
+		void *mem        = sys_alloc(NULL, (usize)mem_size, MEM_ALIGN_PD_CACHE);
+
+		dbg_check(mem, "sokol", "Failed to allocate recording arena (%d seconds)", (int)SOKOL_STATE.opts.recording.seconds_count);
+		marena_ini_track(&SOKOL_STATE.recording_marena, mem, mem_size, "sokol-recording");
+
+		struct alloc alloc          = marena_allocator(&SOKOL_STATE.recording_marena);
 		SOKOL_STATE.recording_frame = tex_create(alloc, sys_resolution.x, sys_resolution.y, TEX_FMT_1B_OPAQUE);
+
 		dbg_check(SOKOL_STATE.recording_frame.px1b, "sokol", "Failed to create recording frame");
 		dbg_check(recording_1b_ini(alloc, &SYS_RECORDING_STATE.gfx, frames), "sokol", "Failed to create recording history");
 		dbg_check(recording_aud_ini(alloc, &SYS_RECORDING_STATE.aud, frames), "sokol", "Failed to create audio history");
@@ -326,15 +334,15 @@ sokol_init(void)
 	};
 
 	SOKOL_STATE.smp_nearest      = sg_make_sampler(&(sg_sampler_desc){
-		.label      = "sampler-nearest",
-		.min_filter = SG_FILTER_NEAREST,
-		.mag_filter = SG_FILTER_NEAREST,
-	});
+			 .label      = "sampler-nearest",
+			 .min_filter = SG_FILTER_NEAREST,
+			 .mag_filter = SG_FILTER_NEAREST,
+    });
 	SOKOL_STATE.smp_linear       = sg_make_sampler(&(sg_sampler_desc){
-		.label      = "sampler-linear",
-		.min_filter = SG_FILTER_LINEAR,
-		.mag_filter = SG_FILTER_LINEAR,
-	});
+			  .label      = "sampler-linear",
+			  .min_filter = SG_FILTER_LINEAR,
+			  .mag_filter = SG_FILTER_LINEAR,
+    });
 	SOKOL_STATE.bind.samplers[0] = SOKOL_STATE.opts.video.filter == SYS_VIDEO_FILTER_NEAREST
 		? SOKOL_STATE.smp_nearest
 		: SOKOL_STATE.smp_linear;
@@ -439,13 +447,13 @@ sokol_event(const sapp_event *ev)
 			marena_reset(&SOKOL_STATE.scratch_marena);
 			struct alloc scratch = SOKOL_STATE.scratch;
 			str8 path            = str8_fmt_push(
-				scratch,
-				"%.*s/%s-%s.%.*s",
-				(int)SOKOL_STATE.opts.recording.save_path.size,
-				SOKOL_STATE.opts.recording.save_path.str,
-				SYS_APP_NAME,
-				sys_path_timestamp(scratch).str,
-				str8_spread(SYS_RECORDING_FORMAT_LABELS[SOKOL_STATE.opts.recording.format]));
+                scratch,
+                "%.*s/%s-%s.%.*s",
+                (int)SOKOL_STATE.opts.recording.save_path.size,
+                SOKOL_STATE.opts.recording.save_path.str,
+                SYS_APP_NAME,
+                sys_path_timestamp(scratch).str,
+                str8_spread(SYS_RECORDING_FORMAT_LABELS[SOKOL_STATE.opts.recording.format]));
 			sys_recording_write(
 				scratch,
 				&SYS_RECORDING_STATE.gfx,
@@ -804,6 +812,9 @@ sokol_cleanup(void)
 	sys_internal_close();
 	sys_log_close();
 	sys_free(SOKOL_STATE.marena.buf);
+#if defined(SOKOL_RECORDING_ENABLED)
+	sys_free(SOKOL_STATE.recording_marena.buf);
+#endif
 	sys_free(SOKOL_STATE.scratch_marena.buf);
 	sg_shutdown();
 #if !defined(SOKOL_DISABLE_AUDIO)
