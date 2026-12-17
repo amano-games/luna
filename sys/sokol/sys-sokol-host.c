@@ -334,15 +334,15 @@ sokol_init(void)
 	};
 
 	SOKOL_STATE.smp_nearest      = sg_make_sampler(&(sg_sampler_desc){
-			 .label      = "sampler-nearest",
-			 .min_filter = SG_FILTER_NEAREST,
-			 .mag_filter = SG_FILTER_NEAREST,
-    });
+		.label      = "sampler-nearest",
+		.min_filter = SG_FILTER_NEAREST,
+		.mag_filter = SG_FILTER_NEAREST,
+	});
 	SOKOL_STATE.smp_linear       = sg_make_sampler(&(sg_sampler_desc){
-			  .label      = "sampler-linear",
-			  .min_filter = SG_FILTER_LINEAR,
-			  .mag_filter = SG_FILTER_LINEAR,
-    });
+		.label      = "sampler-linear",
+		.min_filter = SG_FILTER_LINEAR,
+		.mag_filter = SG_FILTER_LINEAR,
+	});
 	SOKOL_STATE.bind.samplers[0] = SOKOL_STATE.opts.video.filter == SYS_VIDEO_FILTER_NEAREST
 		? SOKOL_STATE.smp_nearest
 		: SOKOL_STATE.smp_linear;
@@ -447,13 +447,13 @@ sokol_event(const sapp_event *ev)
 			marena_reset(&SOKOL_STATE.scratch_marena);
 			struct alloc scratch = SOKOL_STATE.scratch;
 			str8 path            = str8_fmt_push(
-                scratch,
-                "%.*s/%s-%s.%.*s",
-                (int)SOKOL_STATE.opts.recording.save_path.size,
-                SOKOL_STATE.opts.recording.save_path.str,
-                SYS_APP_NAME,
-                sys_path_timestamp(scratch).str,
-                str8_spread(SYS_RECORDING_FORMAT_LABELS[SOKOL_STATE.opts.recording.format]));
+				scratch,
+				"%.*s/%s-%s.%.*s",
+				(int)SOKOL_STATE.opts.recording.save_path.size,
+				SOKOL_STATE.opts.recording.save_path.str,
+				SYS_APP_NAME,
+				sys_path_timestamp(scratch).str,
+				str8_spread(SYS_RECORDING_FORMAT_LABELS[SOKOL_STATE.opts.recording.format]));
 			sys_recording_write(
 				scratch,
 				&SYS_RECORDING_STATE.gfx,
