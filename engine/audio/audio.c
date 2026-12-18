@@ -195,6 +195,17 @@ aud_cmd_next_index(u32 i)
 	return ((i + 1) & (NUM_AUD_CMD_QUEUE - 1));
 }
 
+void
+aud_reset(void)
+{
+	sys_audio_lock();
+	for(usize n = 0; n < ARRLEN(AUDIO.mus_channel); n++) {
+		mus_channel_stop(&AUDIO.mus_channel[n]);
+	}
+	mclr_struct(&AUDIO);
+	sys_audio_unlock();
+}
+
 // Called by gameplay thread/context
 void
 aud_cmd_queue_commit(void)

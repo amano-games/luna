@@ -119,6 +119,7 @@ void aud_do(struct alloc scratch, i16 *lbuf, i16 *rbuf, i32 len);
 void aud_allow_playing_new_snd(b32 enabled);
 void aud_set_lowpass(i32 lp); // 0 for off, otherwise increasing intensity
 void aud_cmd_queue_commit(void);
+void aud_reset(void);
 
 // TODO: Rename to sfx?
 u32 snd_instance_play(struct snd s, f32 vol, f32 pitch, u16 repeat_count); // returns an integer to refer to an active snd instance
