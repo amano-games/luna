@@ -75,7 +75,7 @@ sys_menu_on_callback(struct sys_menu *menu)
 	sys_menu_callbacks(menu);
 }
 
-b32
+static b32
 sys_menu_item_next(struct sys_menu *menu)
 {
 	if(menu->idx + 1 >= menu->len) return false;
@@ -83,7 +83,7 @@ sys_menu_item_next(struct sys_menu *menu)
 	return true;
 }
 
-b32
+static b32
 sys_menu_item_prev(struct sys_menu *menu)
 {
 	if(menu->len == 0 || menu->idx == 0) return false;
@@ -91,7 +91,7 @@ sys_menu_item_prev(struct sys_menu *menu)
 	return true;
 }
 
-void
+static void
 sys_menu_item_increment(struct sys_menu *menu)
 {
 	if(menu->len == 0) return;
@@ -107,7 +107,7 @@ sys_menu_item_increment(struct sys_menu *menu)
 	sys_menu_on_callback(menu);
 }
 
-void
+static void
 sys_menu_item_decrement(struct sys_menu *menu)
 {
 	if(menu->len == 0) return;
@@ -123,7 +123,7 @@ sys_menu_item_decrement(struct sys_menu *menu)
 	sys_menu_on_callback(menu);
 }
 
-b32
+static b32
 sys_menu_item_confirm(struct sys_menu *menu)
 {
 	if(menu->len == 0) return true;
@@ -148,7 +148,7 @@ sys_menu_item_confirm(struct sys_menu *menu)
 	return false;
 }
 
-void
+static void
 sys_menu_item_drw(struct sys_menu_item item, struct gfx_ctx ctx, rec_i32 root, b32 is_active)
 {
 	v2_i32 cntr                  = rec_i32_cntr(root);
@@ -201,7 +201,7 @@ sys_menu_item_drw(struct sys_menu_item item, struct gfx_ctx ctx, rec_i32 root, b
 	}
 }
 
-void
+static void
 sys_menu_drw(const struct sys_menu *menu, struct gfx_ctx ctx, rec_i32 root, b32 is_active)
 {
 	if(menu->len == 0) return;

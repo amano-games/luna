@@ -44,26 +44,6 @@ b32 sys_opts_read(struct alloc alloc, jsmn_parser *r, struct sys_opts *data, str
 #define SYS_OPTS_COLOR_PALLETE_WHITE_KEY "white"
 #define SYS_OPTS_COLOR_PALLETE_CLEAR_KEY "clear"
 
-static const str8 SYS_VIDEO_SCALING_LABELS[SYS_VIDEO_SCALING_NUM_COUNT] = {
-	[SYS_VIDEO_SCALING_NONE]      = str8_lit_comp("none"),
-	[SYS_VIDEO_SCALING_INTEGER]   = str8_lit_comp("integer"),
-	[SYS_VIDEO_SCALING_FIT]       = str8_lit_comp("fit"),
-	[SYS_VIDEO_SCALING_OVERSCALE] = str8_lit_comp("overscale"),
-};
-
-static const str8 SYS_VIDEO_FILTER_LABELS[SYS_VIDEO_FILTER_NUM_COUNT] = {
-	[SYS_VIDEO_FILTER_NONE]     = str8_lit_comp("none"),
-	[SYS_VIDEO_FILTER_NEAREST]  = str8_lit_comp("nearest"),
-	[SYS_VIDEO_FILTER_BILINEAR] = str8_lit_comp("bilinear"),
-	[SYS_VIDEO_FILTER_SHARP]    = str8_lit_comp("sharp"),
-};
-
-static const str8 SYS_VIDEO_DISPLAY_LABELS[SYS_VIDEO_DISPLAY_NUM_COUNT] = {
-	[SYS_VIDEO_DISPLAY_NONE]       = str8_lit_comp("none"),
-	[SYS_VIDEO_DISPLAY_WINDOWED]   = str8_lit_comp("windowed"),
-	[SYS_VIDEO_DISPLAY_FULLSCREEN] = str8_lit_comp("fullscreen"),
-};
-
 static void sys_opts_cb(jsmntok_t *key, ssize key_idx, jsmntok_t *value, ssize value_idx, void *user);
 
 static void sys_opts_parse_color_palette(jsmntok_t *key, ssize key_idx, jsmntok_t *value, ssize value_idx, void *user);
@@ -81,6 +61,18 @@ sys_recording_opts_default(void)
 			[GFX_COL_BLACK] = COL_U32_BLACK,
 			[GFX_COL_WHITE] = COL_U32_WHITE,
 		},
+	};
+}
+
+struct sys_video_opts
+sys_video_opts_default(void)
+{
+	return (struct sys_video_opts){
+		.resolution    = {SYS_PD_DISPLAY_W, SYS_PD_DISPLAY_H},
+		.scaling       = SYS_VIDEO_SCALING_FIT,
+		.filter        = SYS_VIDEO_FILTER_SHARP,
+		.display       = SYS_VIDEO_DISPLAY_WINDOWED,
+		.mouse_capture = false,
 	};
 }
 
@@ -102,13 +94,7 @@ sys_opts_load(struct alloc alloc, struct alloc scratch, str8 path, str8 org, str
 	str8 default_save_path = sys_path_to_data_path(alloc, str8_lit(""), org, name);
 	struct sys_opts res    = {
 		.audio.volume = SYS_AUDIO_VOLUME_DEFAULT,
-		.video        = {
-			.resolution    = {SYS_PD_DISPLAY_W, SYS_PD_DISPLAY_H},
-			.scaling       = SYS_VIDEO_SCALING_FIT,
-			.filter        = SYS_VIDEO_FILTER_SHARP,
-			.display       = SYS_VIDEO_DISPLAY_WINDOWED,
-			.mouse_capture = false,
-		},
+		.video        = sys_video_opts_default(),
 
 		.colors.colors[GFX_COL_BLACK] = APP_DEFAULT_BLACK,
 		.colors.colors[GFX_COL_WHITE] = APP_DEFAULT_WHITE,

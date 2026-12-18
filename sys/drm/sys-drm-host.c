@@ -1178,9 +1178,6 @@ struct drm_host {
 	struct alloc scratch;
 	struct gfx_ctx frame_ctx;
 	struct sys_pause_state pause;
-	i32 menu_scaling_id;
-	i32 menu_filter_id;
-	i32 menu_resolution_id;
 	i32 menu_palette_id;
 	i32 menu_volume_id;
 	b32 paused;
@@ -1455,49 +1452,30 @@ drm_host_pause_input(i32 buttons)
 	drm_host_menu_trace("after input");
 }
 
-static void
-drm_host_menu_video_apply(void *args)
+b32
+sys_video_opts_supported(const struct sys_video_opts *video)
 {
-	drm_host_menu_trace("video callback begin");
-	struct sys_menu *menu = &DRM_HOST.pause.menus[SYS_PAUSE_MENU_TYPE_SYS];
-	// Callbacks are deferred until pause closes. Read both pending selections
-	// before either callback can overwrite the other menu item's value.
-	enum sys_video_scaling scaling = (enum sys_video_scaling)(sys_menu_get_value(menu, DRM_HOST.menu_scaling_id) + 1);
-	enum sys_video_filter filter   = DRM_HOST.opts.video.filter;
-	if(DRM_HOST.menu_filter_id) {
-		filter = sys_menu_get_value(menu, DRM_HOST.menu_filter_id) == 1
-			? SYS_VIDEO_FILTER_BILINEAR
-			: SYS_VIDEO_FILTER_NEAREST;
-	}
-	log_info("drm-menu", "video callback requested scaling=%d filter=%d", (int)scaling, (int)filter);
-	if(scaling == DRM_HOST.opts.video.scaling && filter == DRM_HOST.opts.video.filter) {
-		log_info("drm-menu", "video callback unchanged; no configure needed");
-		return;
-	}
-	if(drm_display_configure(&DRM_DISP, scaling, filter, (const u8 *)DRM_HOST.frame_ctx.dst.px1b, DRM_HOST.opts.colors.colors[GFX_COL_BLACK], DRM_HOST.opts.colors.colors[GFX_COL_WHITE]) == DRM_STATUS_OK) {
-		DRM_HOST.opts.video.scaling = scaling;
-		DRM_HOST.opts.video.filter  = filter;
-	}
-	for(i32 i = 0; i < menu->len; i++) {
-		if(menu->items[i].id == DRM_HOST.menu_filter_id) {
-			menu->items[i].value = DRM_HOST.opts.video.filter == SYS_VIDEO_FILTER_BILINEAR;
-		}
-		if(menu->items[i].id == DRM_HOST.menu_scaling_id) {
-			menu->items[i].value = DRM_HOST.opts.video.scaling - 1;
-		}
-	}
-	drm_host_menu_trace("video callback end");
+	if(video->scaling <= SYS_VIDEO_SCALING_NONE || video->scaling >= SYS_VIDEO_SCALING_NUM_COUNT) return false;
+	if(video->display != DRM_HOST.opts.video.display) return false;
+	if(video->mouse_capture != DRM_HOST.opts.video.mouse_capture) return false;
+	if(video->resolution.x <= 0 || video->resolution.y <= 0) return false;
+	if(video->filter == DRM_HOST.opts.video.filter) return true;
+	if(DRM_DISP.props[DRM_PROP_SCALE_FILT] == 0) return false;
+	return video->filter == SYS_VIDEO_FILTER_NEAREST || video->filter == SYS_VIDEO_FILTER_BILINEAR;
 }
 
-// Saved on resume; frame buffers are sized at startup, so it applies after a restart.
-static void
-drm_host_menu_resolution(void *args)
+void
+sys_video_opts_set(const struct sys_video_opts *video)
 {
-	i32 value                      = sys_menu_get_value(&DRM_HOST.pause.menus[SYS_PAUSE_MENU_TYPE_SYS], DRM_HOST.menu_resolution_id);
-	DRM_HOST.opts.video.resolution = value == 1
-		? (v2_i32){SYS_PD_DISPLAY_W, SYS_PD_DISPLAY_H * 3}
-		: (v2_i32){SYS_PD_DISPLAY_W, SYS_PD_DISPLAY_H};
-	log_info("drm-menu", "resolution callback %dx%d (next start)", DRM_HOST.opts.video.resolution.x, DRM_HOST.opts.video.resolution.y);
+	if(!sys_video_opts_supported(video)) return;
+	log_info("drm-menu", "video set requested scaling=%d filter=%d", (int)video->scaling, (int)video->filter);
+	if(video->scaling != DRM_HOST.opts.video.scaling || video->filter != DRM_HOST.opts.video.filter) {
+		if(drm_display_configure(&DRM_DISP, video->scaling, video->filter, (const u8 *)DRM_HOST.frame_ctx.dst.px1b, DRM_HOST.opts.colors.colors[GFX_COL_BLACK], DRM_HOST.opts.colors.colors[GFX_COL_WHITE]) == DRM_STATUS_OK) {
+			DRM_HOST.opts.video.scaling = video->scaling;
+			DRM_HOST.opts.video.filter  = video->filter;
+		}
+	}
+	DRM_HOST.opts.video.resolution = video->resolution;
 }
 
 static void
@@ -1712,27 +1690,7 @@ main(int argc, char **argv)
 	log_info("drm-menu", "trace enabled: scaling 1=Integer 2=Fit 3=Overscale; filter 1=Nearest 2=Smooth 3=Sharp; menu 0=App 1=Luna");
 
 	{
-		static const char *scaling[SYS_VIDEO_SCALING_NUM_COUNT - 1] = {
-			[SYS_VIDEO_SCALING_INTEGER - 1]   = "Integer",
-			[SYS_VIDEO_SCALING_FIT - 1]       = "Fit",
-			[SYS_VIDEO_SCALING_OVERSCALE - 1] = "Overscale",
-		};
-		struct sys_menu *menu = &DRM_HOST.pause.menus[SYS_PAUSE_MENU_TYPE_SYS];
-		if(DRM_DISP.props[DRM_PROP_SCALE_FILT] != 0) {
-			static const char *filters[] = {"Nearest", "Smooth"};
-			DRM_HOST.menu_filter_id      = sys_menu_add_options(menu, "Filter", filters, ARRLEN(filters), drm_host_menu_video_apply, NULL);
-			if(DRM_HOST.menu_filter_id) menu->items[menu->len - 1].value = DRM_HOST.opts.video.filter == SYS_VIDEO_FILTER_BILINEAR;
-		}
-		DRM_HOST.menu_scaling_id = sys_menu_add_options(menu, "Scaling", scaling, ARRLEN(scaling), drm_host_menu_video_apply, NULL);
-		if(DRM_HOST.menu_scaling_id) menu->items[menu->len - 1].value = DRM_HOST.opts.video.scaling - 1;
-
-		static const char *resolutions[] = {"Normal", "Tate"};
-		DRM_HOST.menu_resolution_id      = sys_menu_add_options(menu, "Resolution", resolutions, ARRLEN(resolutions), drm_host_menu_resolution, NULL);
-		if(DRM_HOST.menu_resolution_id) {
-			v2_i32 resolution                = DRM_HOST.opts.video.resolution;
-			menu->items[menu->len - 1].value = resolution.x == SYS_PD_DISPLAY_W && resolution.y == SYS_PD_DISPLAY_H * 3;
-		}
-
+		struct sys_menu *menu    = &DRM_HOST.pause.menus[SYS_PAUSE_MENU_TYPE_SYS];
 		DRM_HOST.menu_palette_id = sys_menu_add_options(menu, "Palette", GFX_1B_PALETTE_LABELS, ARRLEN(GFX_1B_PALETTE_LABELS), drm_host_menu_palette, NULL);
 		if(DRM_HOST.menu_palette_id) {
 			for(i32 i = 0; i < (i32)ARRLEN(GFX_1B_PALETTES); ++i) {

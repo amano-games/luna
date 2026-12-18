@@ -799,6 +799,17 @@ sys_opts_path_get(struct alloc alloc)
 	return str8_zero();
 }
 
+b32
+sys_video_opts_supported(const struct sys_video_opts *video)
+{
+	return false;
+}
+
+void
+sys_video_opts_set(const struct sys_video_opts *video)
+{
+}
+
 struct sys_process_info *
 sys_process_info(void)
 {

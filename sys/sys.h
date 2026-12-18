@@ -98,6 +98,9 @@ struct sys_opts;
 struct sys_opts *sys_opts_get(void);
 void sys_opts_save(void);
 str8 sys_opts_path_get(struct alloc alloc);
+struct sys_video_opts;
+b32 sys_video_opts_supported(const struct sys_video_opts *video);
+void sys_video_opts_set(const struct sys_video_opts *video);
 
 #if OS_PLAYDATE
 b32 sys_pd_reduce_flicker(void);

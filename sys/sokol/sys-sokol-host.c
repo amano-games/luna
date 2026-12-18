@@ -109,10 +109,6 @@ struct sokol_state {
 	f32 mouse_scroll_sensitivity;
 
 	struct sys_pause_state pause;
-	i32 menu_filter_id;
-	i32 menu_scaling_id;
-	i32 menu_display_id;
-	i32 menu_resolution_id;
 	i32 menu_palette_id;
 	i32 menu_volume_id;
 
@@ -1305,35 +1301,24 @@ sys_opts_path_get(struct alloc alloc)
 	return sys_path_to_config_path(alloc, str8_lit(SYS_OPTS_DEFAULT_FILENAME), str8_lit(SYS_ORG_NAME), str8_lit(SYS_APP_NAME));
 }
 
-static void
-sokol_menu_filter(void *args)
+b32
+sys_video_opts_supported(const struct sys_video_opts *video)
 {
-	i32 value                     = sys_menu_get_value(&SOKOL_STATE.pause.menus[SYS_PAUSE_MENU_TYPE_SYS], SOKOL_STATE.menu_filter_id);
-	SOKOL_STATE.opts.video.filter = (enum sys_video_filter)(value + 1);
+	return video->filter > SYS_VIDEO_FILTER_NONE && video->filter < SYS_VIDEO_FILTER_NUM_COUNT &&
+		video->scaling > SYS_VIDEO_SCALING_NONE && video->scaling < SYS_VIDEO_SCALING_NUM_COUNT &&
+		video->display > SYS_VIDEO_DISPLAY_NONE && video->display < SYS_VIDEO_DISPLAY_NUM_COUNT &&
+		video->resolution.x > 0 && video->resolution.y > 0;
 }
 
-static void
-sokol_menu_scaling(void *args)
+void
+sys_video_opts_set(const struct sys_video_opts *video)
 {
-	i32 value                      = sys_menu_get_value(&SOKOL_STATE.pause.menus[SYS_PAUSE_MENU_TYPE_SYS], SOKOL_STATE.menu_scaling_id);
-	SOKOL_STATE.opts.video.scaling = (enum sys_video_scaling)(value + 1);
-}
-
-static void
-sokol_menu_display(void *args)
-{
-	i32 value = sys_menu_get_value(&SOKOL_STATE.pause.menus[SYS_PAUSE_MENU_TYPE_SYS], SOKOL_STATE.menu_display_id);
-	sys_fullscreen_set((enum sys_video_display)(value + 1) == SYS_VIDEO_DISPLAY_FULLSCREEN);
-}
-
-static void
-sokol_menu_resolution(void *args)
-{
-	i32 value                         = sys_menu_get_value(&SOKOL_STATE.pause.menus[SYS_PAUSE_MENU_TYPE_SYS], SOKOL_STATE.menu_resolution_id);
-	SOKOL_STATE.opts.video.resolution = value == 1
-		? (v2_i32){SYS_PD_DISPLAY_W, SYS_PD_DISPLAY_H * 3}
-		: (v2_i32){SYS_PD_DISPLAY_W, SYS_PD_DISPLAY_H};
-	sokol_opts_save();
+	if(!sys_video_opts_supported(video)) return;
+	SOKOL_STATE.opts.video.filter        = video->filter;
+	SOKOL_STATE.opts.video.scaling       = video->scaling;
+	SOKOL_STATE.opts.video.resolution    = video->resolution;
+	SOKOL_STATE.opts.video.mouse_capture = video->mouse_capture;
+	sys_fullscreen_set(video->display == SYS_VIDEO_DISPLAY_FULLSCREEN);
 }
 
 static void
@@ -1357,39 +1342,7 @@ sokol_menu_palette(void *args)
 static void
 sokol_menu_ini(void)
 {
-	static const char *filters[SYS_VIDEO_FILTER_NUM_COUNT - 1] = {
-		[SYS_VIDEO_FILTER_NEAREST - 1]  = "Nearest",
-		[SYS_VIDEO_FILTER_BILINEAR - 1] = "Bilinear",
-		[SYS_VIDEO_FILTER_SHARP - 1]    = "Sharp",
-	};
-	static const char *scaling[SYS_VIDEO_SCALING_NUM_COUNT - 1] = {
-		[SYS_VIDEO_SCALING_INTEGER - 1]   = "Integer",
-		[SYS_VIDEO_SCALING_FIT - 1]       = "Fit",
-		[SYS_VIDEO_SCALING_OVERSCALE - 1] = "Overscale",
-	};
-	static const char *displays[SYS_VIDEO_DISPLAY_NUM_COUNT - 1] = {
-		[SYS_VIDEO_DISPLAY_WINDOWED - 1]   = "Windowed",
-		[SYS_VIDEO_DISPLAY_FULLSCREEN - 1] = "Fullscreen",
-	};
-
-	static const char *resolutions[] = {"Normal", "Tate"};
-	struct sys_menu *menu            = &SOKOL_STATE.pause.menus[SYS_PAUSE_MENU_TYPE_SYS];
-	SOKOL_STATE.menu_filter_id       = sys_menu_add_options(menu, "Filter", filters, ARRLEN(filters), sokol_menu_filter, NULL);
-
-	if(SOKOL_STATE.menu_filter_id) menu->items[menu->len - 1].value = SOKOL_STATE.opts.video.filter - 1;
-
-	SOKOL_STATE.menu_scaling_id = sys_menu_add_options(menu, "Scaling", scaling, ARRLEN(scaling), sokol_menu_scaling, NULL);
-	if(SOKOL_STATE.menu_scaling_id) menu->items[menu->len - 1].value = SOKOL_STATE.opts.video.scaling - 1;
-
-	SOKOL_STATE.menu_display_id = sys_menu_add_options(menu, "Display", displays, ARRLEN(displays), sokol_menu_display, NULL);
-	if(SOKOL_STATE.menu_display_id) menu->items[menu->len - 1].value = SOKOL_STATE.opts.video.display - 1;
-
-	SOKOL_STATE.menu_resolution_id = sys_menu_add_options(menu, "Resolution", resolutions, ARRLEN(resolutions), sokol_menu_resolution, NULL);
-	if(SOKOL_STATE.menu_resolution_id) {
-		v2_i32 resolution                = SOKOL_STATE.opts.video.resolution;
-		menu->items[menu->len - 1].value = resolution.x == SYS_PD_DISPLAY_W && resolution.y == SYS_PD_DISPLAY_H * 3;
-	}
-
+	struct sys_menu *menu       = &SOKOL_STATE.pause.menus[SYS_PAUSE_MENU_TYPE_SYS];
 	SOKOL_STATE.menu_palette_id = sys_menu_add_options(menu, "Palette", GFX_1B_PALETTE_LABELS, ARRLEN(GFX_1B_PALETTE_LABELS), sokol_menu_palette, NULL);
 	if(SOKOL_STATE.menu_palette_id) {
 		menu->items[menu->len - 1].value = 1;

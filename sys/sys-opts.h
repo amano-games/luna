@@ -74,6 +74,26 @@ struct sys_video_opts {
 	b32 mouse_capture;
 };
 
+static const str8 SYS_VIDEO_SCALING_LABELS[SYS_VIDEO_SCALING_NUM_COUNT] = {
+	[SYS_VIDEO_SCALING_NONE]      = str8_lit_comp("none"),
+	[SYS_VIDEO_SCALING_INTEGER]   = str8_lit_comp("integer"),
+	[SYS_VIDEO_SCALING_FIT]       = str8_lit_comp("fit"),
+	[SYS_VIDEO_SCALING_OVERSCALE] = str8_lit_comp("overscale"),
+};
+
+static const str8 SYS_VIDEO_FILTER_LABELS[SYS_VIDEO_FILTER_NUM_COUNT] = {
+	[SYS_VIDEO_FILTER_NONE]     = str8_lit_comp("none"),
+	[SYS_VIDEO_FILTER_NEAREST]  = str8_lit_comp("nearest"),
+	[SYS_VIDEO_FILTER_BILINEAR] = str8_lit_comp("bilinear"),
+	[SYS_VIDEO_FILTER_SHARP]    = str8_lit_comp("sharp"),
+};
+
+static const str8 SYS_VIDEO_DISPLAY_LABELS[SYS_VIDEO_DISPLAY_NUM_COUNT] = {
+	[SYS_VIDEO_DISPLAY_NONE]       = str8_lit_comp("none"),
+	[SYS_VIDEO_DISPLAY_WINDOWED]   = str8_lit_comp("windowed"),
+	[SYS_VIDEO_DISPLAY_FULLSCREEN] = str8_lit_comp("fullscreen"),
+};
+
 static const str8 SYS_RECORDING_FORMAT_LABELS[SYS_RECORDING_FORMAT_NUM_COUNT] = {
 	[SYS_RECORDING_FORMAT_NONE] = str8_lit_comp("none"),
 	[SYS_RECORDING_FORMAT_MP4]  = str8_lit_comp("mp4"),
@@ -105,4 +125,5 @@ struct sys_opts {
 b32 sys_opts_write(struct alloc scratch, const struct sys_opts *opts, str8 path, str8 org, str8 name);
 struct sys_recording_opts sys_recording_opts_default(void);
 struct sys_screenshot_opts sys_screenshot_opts_default(void);
+struct sys_video_opts sys_video_opts_default(void);
 struct sys_opts sys_opts_load(struct alloc alloc, struct alloc scratch, str8 path, str8 org, str8 name);
