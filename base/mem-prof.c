@@ -147,7 +147,7 @@ mem_prof_report_create(struct alloc alloc, enum mem_prof_sort sort, u32 cols)
 
 	ssize count                   = MEM_PROF_TABLE.count;
 	b8 pushed[MEM_PROF_TABLE_CAP] = {0};
-	i32 parents[MEM_PROF_TABLE_CAP];
+	i32 parents[MEM_PROF_TABLE_CAP] = {0};
 
 	for(ssize i = 0; i < count; ++i) {
 		struct marena *parent = MEM_PROF_TABLE.infos[i].parent;
