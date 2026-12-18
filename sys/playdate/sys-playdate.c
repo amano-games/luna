@@ -310,6 +310,11 @@ sys_resolution_get(void)
 	return (v2_i32){SYS_PD_DISPLAY_W, SYS_PD_DISPLAY_H};
 }
 
+void
+sys_resolution_set(v2_i32 size)
+{
+}
+
 void *
 sys_1bit_buffer(void)
 {

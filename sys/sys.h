@@ -44,6 +44,7 @@ i32 sys_internal_update(void);
 void sys_internal_audio(i16 *lbuf, i16 *rbuf, i32 len);
 void sys_internal_close(void);
 void sys_internal_restart(void);
+void sys_internal_frame_buffers_set(void);
 
 #if SYS_HOT_RELOAD
 void sys_internal_code_ini(struct alloc alloc);
@@ -64,6 +65,7 @@ void sys_prof_save_request(struct alloc alloc, b32 quit);
 void sys_prof_aud_cb_add(u64 dt);
 
 v2_i32 sys_resolution_get(void);
+void sys_resolution_set(v2_i32 size);
 
 // @per_os_impl Display (1-bit framebuffer)
 void sys_1bit_invert(b32 i);

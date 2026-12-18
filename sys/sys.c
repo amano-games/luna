@@ -247,9 +247,8 @@ sys_internal_init(void)
 	sys_fps_target_set(SYS_DEFAULT_FPS);
 	sys_dt_cap_us_set(SYS_DEFAULT_UPS_DT_CAP_US);
 
-	SYS.frame_buffer = sys_1bit_buffer();
 	prof_ini();
-	dbg_drw_ctx_set(gfx_ctx_dbg());
+	sys_internal_frame_buffers_set();
 
 	if(sys_steam_ini()) {
 		sys_quit();
@@ -537,6 +536,13 @@ sys_restart(b32 new_code)
 	sys_audio_lock();
 	SYS.app.audio = audio;
 	sys_audio_unlock();
+}
+
+void
+sys_internal_frame_buffers_set(void)
+{
+	SYS.frame_buffer = sys_1bit_buffer();
+	dbg_drw_ctx_set(gfx_ctx_dbg());
 }
 
 void

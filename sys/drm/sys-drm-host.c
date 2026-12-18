@@ -1184,6 +1184,7 @@ struct drm_host {
 	struct gfx_ctx dbg_ctx;
 	struct sys_opts opts;
 	v2_i32 resolution;
+	v2_i32 resolution_pending;
 	volatile sig_atomic_t running;
 	i32 evdev_fds[DRM_EVDEV_MAX];
 	i32 evdev_fd_count;
@@ -1476,6 +1477,7 @@ sys_video_opts_set(const struct sys_video_opts *video)
 		}
 	}
 	DRM_HOST.opts.video.resolution = video->resolution;
+	sys_resolution_set(video->resolution);
 }
 
 static void
@@ -1850,6 +1852,17 @@ v2_i32
 sys_resolution_get(void)
 {
 	return DRM_HOST.resolution;
+}
+
+void
+sys_resolution_set(v2_i32 size)
+{
+	dbg_assert(size.x > 0 && size.y > 0);
+	if(size.x == DRM_HOST.resolution.x && size.y == DRM_HOST.resolution.y) {
+		DRM_HOST.resolution_pending = (v2_i32){0};
+		return;
+	}
+	DRM_HOST.resolution_pending = size;
 }
 
 void *
