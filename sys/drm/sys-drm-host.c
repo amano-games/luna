@@ -1174,6 +1174,7 @@ drm_alsa_close(void)
 struct drm_host {
 	struct marena arena;
 	struct alloc alloc;
+	struct marena frame_arena;
 	struct marena scratch_arena;
 	struct alloc scratch;
 	struct gfx_ctx frame_ctx;
@@ -1195,6 +1196,9 @@ struct drm_host {
 };
 
 static struct drm_host DRM_HOST;
+
+static b32 drm_host_res_ini(v2_i32 size);
+static void drm_host_res_apply(void);
 
 static f32 DRM_AUDIO_VOLUME = SYS_AUDIO_VOLUME_DEFAULT;
 
@@ -1649,13 +1653,8 @@ main(int argc, char **argv)
 
 	sys_audio_set_volume(DRM_HOST.opts.audio.volume);
 
-	DRM_HOST.resolution   = DRM_HOST.opts.video.resolution;
-	v2_i32 sys_resolution = sys_resolution_get();
 	{
-		ssize mono_bytes  = (((ssize)sys_resolution.x + 31) >> 5) * sizeof(u32) * sys_resolution.y;
-		ssize frame_bytes = 3 * ALIGN_POW2(mono_bytes, MEM_ALIGN_PD_CACHE) +
-			ALIGN_POW2(2 * mono_bytes, MEM_ALIGN_PD_CACHE);
-		ssize mem_size = MAX((ssize)MMEGABYTE(1), frame_bytes + MKILOBYTE(64));
+		ssize mem_size = MMEGABYTE(1);
 		mem            = sys_alloc(NULL, mem_size, MEM_ALIGN_PD_CACHE);
 		dbg_check(mem, "drm", "host arena");
 		marena_ini_track(&DRM_HOST.arena, mem, mem_size, "drm");
@@ -1665,22 +1664,7 @@ main(int argc, char **argv)
 		marena_reset(&DRM_HOST.scratch_arena);
 	}
 
-	{
-		struct tex tex     = tex_create(DRM_HOST.alloc, sys_resolution.x, sys_resolution.y, TEX_FMT_1B_OPAQUE);
-		DRM_HOST.frame_ctx = gfx_ctx_default(tex);
-		dbg_check(tex.px1b, "drm", "1-bit framebuffer");
-	}
-
-	{
-		struct tex tex   = tex_create(DRM_HOST.alloc, sys_resolution.x, sys_resolution.y, TEX_FMT_1B_OPAQUE);
-		DRM_HOST.dbg_ctx = gfx_ctx_default(tex);
-		dbg_check(tex.px1b, "drm", "dbg framebuffer");
-	}
-
-	DRM_HOST.pause.frame_tex = tex_create(DRM_HOST.alloc, sys_resolution.x, sys_resolution.y, TEX_FMT_1B_OPAQUE);
-	dbg_check(DRM_HOST.pause.frame_tex.px1b, "drm", "paused framebuffer");
-	DRM_HOST.pause.menu_tex = tex_create(DRM_HOST.alloc, sys_resolution.x, sys_resolution.y, TEX_FMT_1B_MASK);
-	dbg_check(DRM_HOST.pause.menu_tex.px1b, "drm", "pause menu image");
+	dbg_check(drm_host_res_ini(DRM_HOST.opts.video.resolution), "drm", "frame buffers");
 	sys_pause_ini(&DRM_HOST.pause);
 
 	st = drm_display_open(DRM_HOST.opts.video.scaling, DRM_HOST.opts.video.filter);
@@ -1738,6 +1722,9 @@ main(int argc, char **argv)
 		} else {
 			drm_host_idle();
 		}
+		if(DRM_HOST.resolution_pending.x > 0 && !DRM_HOST.paused) {
+			drm_host_res_apply();
+		}
 	}
 
 	code = 0;
@@ -1759,6 +1746,10 @@ error:
 	if(DRM_HOST.arena.buf != NULL) {
 		sys_free(DRM_HOST.arena.buf);
 		DRM_HOST.arena.buf = NULL;
+	}
+	if(DRM_HOST.frame_arena.buf != NULL) {
+		sys_free(DRM_HOST.frame_arena.buf);
+		DRM_HOST.frame_arena.buf = NULL;
 	}
 	return code;
 }
@@ -1968,4 +1959,83 @@ sys_audio_get_volume(void)
 	f32 volume = DRM_AUDIO_VOLUME;
 	sys_audio_unlock();
 	return volume;
+}
+
+static b32
+drm_host_res_ini(v2_i32 size)
+{
+	b32 res           = false;
+	ssize mono_bytes  = (((ssize)size.x + 31) >> 5) * sizeof(u32) * size.y;
+	ssize frame_bytes = 3 * ALIGN_POW2(mono_bytes, MEM_ALIGN_PD_CACHE) + ALIGN_POW2(2 * mono_bytes, MEM_ALIGN_PD_CACHE);
+	ssize mem_size    = frame_bytes + MKILOBYTE(1);
+	if(DRM_HOST.frame_arena.buf != NULL) {
+		sys_free(DRM_HOST.frame_arena.buf);
+		DRM_HOST.frame_arena = (struct marena){0};
+	}
+	void *mem = sys_alloc(NULL, mem_size, MEM_ALIGN_PD_CACHE);
+	dbg_check(mem, "drm", "frame arena");
+	marena_ini_track(&DRM_HOST.frame_arena, mem, mem_size, "drm-frame");
+	struct alloc alloc = marena_allocator(&DRM_HOST.frame_arena);
+
+	{
+		struct tex tex     = tex_create(alloc, size.x, size.y, TEX_FMT_1B_OPAQUE);
+		DRM_HOST.frame_ctx = gfx_ctx_default(tex);
+		dbg_check(tex.px1b, "drm", "1-bit framebuffer");
+	}
+
+	{
+		struct tex tex   = tex_create(alloc, size.x, size.y, TEX_FMT_1B_OPAQUE);
+		DRM_HOST.dbg_ctx = gfx_ctx_default(tex);
+		dbg_check(tex.px1b, "drm", "dbg framebuffer");
+	}
+
+	DRM_HOST.pause.frame_tex = tex_create(alloc, size.x, size.y, TEX_FMT_1B_OPAQUE);
+	dbg_check(DRM_HOST.pause.frame_tex.px1b, "drm", "paused framebuffer");
+	DRM_HOST.pause.menu_tex = tex_create(alloc, size.x, size.y, TEX_FMT_1B_MASK);
+	dbg_check(DRM_HOST.pause.menu_tex.px1b, "drm", "pause menu image");
+
+	tex_clr(DRM_HOST.frame_ctx.dst, GFX_COL_BLACK);
+	tex_clr(DRM_HOST.dbg_ctx.dst, GFX_COL_BLACK);
+
+	DRM_HOST.resolution = size;
+	res                 = true;
+
+error:;
+	return res;
+}
+
+static void
+drm_host_res_apply(void)
+{
+	v2_i32 size                 = DRM_HOST.resolution_pending;
+	v2_i32 prev                 = DRM_HOST.resolution;
+	u32 image_w                 = DRM_DISP.image_w;
+	u32 image_h                 = DRM_DISP.image_h;
+	DRM_HOST.resolution_pending = (v2_i32){0};
+
+	b32 applied = drm_host_res_ini(size);
+	if(applied) {
+		drm_fb_wh(&DRM_DISP.image_w, &DRM_DISP.image_h);
+		applied = drm_display_configure(
+					  &DRM_DISP,
+					  DRM_HOST.opts.video.scaling,
+					  DRM_HOST.opts.video.filter,
+					  (const u8 *)DRM_HOST.frame_ctx.dst.px1b,
+					  DRM_HOST.opts.colors.colors[GFX_COL_BLACK],
+					  DRM_HOST.opts.colors.colors[GFX_COL_WHITE]) == DRM_STATUS_OK;
+	}
+
+	if(!applied) {
+		log_error("drm", "Failed to apply resolution %" PRId32 "x%" PRId32, size.x, size.y);
+		DRM_DISP.image_w = image_w;
+		DRM_DISP.image_h = image_h;
+		if(!drm_host_res_ini(prev)) {
+			log_error("drm", "Failed to restore resolution");
+			dbg_assert(0);
+		}
+		size = prev;
+	}
+
+	sys_internal_frame_buffers_set();
+	log_info("drm", "resolution %" PRId32 "x%" PRId32, size.x, size.y);
 }
