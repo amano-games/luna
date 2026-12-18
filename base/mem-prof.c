@@ -40,7 +40,7 @@ mem_prof_parent_find(struct marena *m)
 	struct marena *res = NULL;
 	for(ssize i = 0; i < MEM_PROF_TABLE.count; ++i) {
 		struct marena *other = MEM_PROF_TABLE.infos[i].arena;
-		if(other == m) { continue; }
+		if(other == m || !other->buf) { continue; }
 		if(m->buf < other->buf || m->buf + m->buf_size > other->buf + other->buf_size) { continue; }
 		if(mem_prof_is_ancestor(m, other)) { continue; }
 		if(res == NULL || other->buf_size <= res->buf_size) {
