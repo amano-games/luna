@@ -96,6 +96,9 @@ struct sokol_state {
 	struct marena marena;
 	struct alloc alloc;
 
+	struct marena frame_marena;
+	struct alloc frame_alloc;
+
 #if defined(SOKOL_RECORDING_ENABLED)
 	struct marena recording_marena;
 #endif
@@ -213,33 +216,45 @@ sokol_main(i32 argc, char **argv)
 	SOKOL_STATE.resolution = SOKOL_STATE.opts.video.resolution;
 	v2_i32 sys_resolution  = sys_resolution_get();
 	{
-		struct tex tex        = tex_create(SOKOL_STATE.alloc, sys_resolution.x, sys_resolution.y, TEX_FMT_8B_INDEX);
+		ssize tex_size    = tex_mem_size(sys_resolution.x, sys_resolution.y, TEX_FMT_8B_INDEX) + MEM_ALIGN_PD_CACHE;
+		ssize upload_size = (ssize)sys_resolution.x * sys_resolution.y + MEM_ALIGN_DEFAULT;
+		usize mem_size    = (usize)(tex_size * 4 + upload_size * 2);
+		void *mem         = sys_alloc(NULL, mem_size, MEM_ALIGN_PD_CACHE);
+		if(!mem) {
+			log_error("sokol", "Failed to allocate frame arena");
+			return (sapp_desc){0};
+		}
+		marena_ini_track(&SOKOL_STATE.frame_marena, mem, mem_size, "sokol-frame");
+		SOKOL_STATE.frame_alloc = marena_allocator(&SOKOL_STATE.frame_marena);
+	}
+	{
+		struct tex tex        = tex_create(SOKOL_STATE.frame_alloc, sys_resolution.x, sys_resolution.y, TEX_FMT_8B_INDEX);
 		SOKOL_STATE.frame_ctx = gfx_ctx_default(tex);
 		dbg_check(tex.px1b, "sokol", "Failed to create frame buffer");
 	}
 
 	{
-		struct tex tex      = tex_create(SOKOL_STATE.alloc, sys_resolution.x, sys_resolution.y, TEX_FMT_8B_INDEX);
+		struct tex tex      = tex_create(SOKOL_STATE.frame_alloc, sys_resolution.x, sys_resolution.y, TEX_FMT_8B_INDEX);
 		SOKOL_STATE.dbg_ctx = gfx_ctx_default(tex);
 		dbg_check(tex.pxu8, "sokol", "Failed to create debug buffer");
 	}
 
 	{
-		struct tex tex              = tex_create(SOKOL_STATE.alloc, sys_resolution.x, sys_resolution.y, TEX_FMT_8B_INDEX);
+		struct tex tex              = tex_create(SOKOL_STATE.frame_alloc, sys_resolution.x, sys_resolution.y, TEX_FMT_8B_INDEX);
 		SOKOL_STATE.pause.frame_tex = tex;
 		dbg_check(tex.px1b, "sokol", "Failed to create paused frame tex");
 	}
 
 	{
-		struct tex tex             = tex_create(SOKOL_STATE.alloc, sys_resolution.x, sys_resolution.y, TEX_FMT_8B_INDEX);
+		struct tex tex             = tex_create(SOKOL_STATE.frame_alloc, sys_resolution.x, sys_resolution.y, TEX_FMT_8B_INDEX);
 		SOKOL_STATE.pause.menu_tex = tex;
 		dbg_check(tex.px1b, "sokol", "Failed to create menu tex");
 	}
 
 	if(SOKOL_STATE.frame_ctx.dst.wword * (i32)sizeof(u32) != sys_resolution.x) {
 		ssize size               = (ssize)sys_resolution.x * sys_resolution.y;
-		SOKOL_STATE.frame_upload = mem_alloc_size(SOKOL_STATE.alloc, size);
-		SOKOL_STATE.dbg_upload   = mem_alloc_size(SOKOL_STATE.alloc, size);
+		SOKOL_STATE.frame_upload = mem_alloc_size(SOKOL_STATE.frame_alloc, size);
+		SOKOL_STATE.dbg_upload   = mem_alloc_size(SOKOL_STATE.frame_alloc, size);
 		dbg_check(SOKOL_STATE.frame_upload && SOKOL_STATE.dbg_upload, "sokol", "Failed to create upload buffers");
 	}
 
@@ -808,6 +823,7 @@ sokol_cleanup(void)
 	sys_internal_close();
 	sys_log_close();
 	sys_free(SOKOL_STATE.marena.buf);
+	sys_free(SOKOL_STATE.frame_marena.buf);
 #if defined(SOKOL_RECORDING_ENABLED)
 	sys_free(SOKOL_STATE.recording_marena.buf);
 #endif
