@@ -74,6 +74,30 @@ struct sys_video_opts {
 	b32 mouse_capture;
 };
 
+enum sys_fps_position {
+	SYS_FPS_POSITION_NONE,
+
+	SYS_FPS_POSITION_TOP_LEFT,
+	SYS_FPS_POSITION_TOP_RIGHT,
+	SYS_FPS_POSITION_BOTTOM_LEFT,
+	SYS_FPS_POSITION_BOTTOM_RIGHT,
+
+	SYS_FPS_POSITION_NUM_COUNT,
+};
+
+struct sys_fps_opts {
+	b32 enabled;
+	enum sys_fps_position position;
+};
+
+static const str8 SYS_FPS_POSITION_LABELS[SYS_FPS_POSITION_NUM_COUNT] = {
+	[SYS_FPS_POSITION_NONE]         = str8_lit_comp("none"),
+	[SYS_FPS_POSITION_TOP_LEFT]     = str8_lit_comp("top-left"),
+	[SYS_FPS_POSITION_TOP_RIGHT]    = str8_lit_comp("top-right"),
+	[SYS_FPS_POSITION_BOTTOM_LEFT]  = str8_lit_comp("bottom-left"),
+	[SYS_FPS_POSITION_BOTTOM_RIGHT] = str8_lit_comp("bottom-right"),
+};
+
 static const str8 SYS_VIDEO_SCALING_LABELS[SYS_VIDEO_SCALING_NUM_COUNT] = {
 	[SYS_VIDEO_SCALING_NONE]      = str8_lit_comp("none"),
 	[SYS_VIDEO_SCALING_INTEGER]   = str8_lit_comp("integer"),
@@ -120,10 +144,12 @@ struct sys_opts {
 	struct gfx_col_palette colors_dbg;
 	struct sys_screenshot_opts screentshot;
 	struct sys_recording_opts recording;
+	struct sys_fps_opts fps;
 };
 
 b32 sys_opts_write(struct alloc scratch, const struct sys_opts *opts, str8 path, str8 org, str8 name);
 struct sys_recording_opts sys_recording_opts_default(void);
 struct sys_screenshot_opts sys_screenshot_opts_default(void);
 struct sys_video_opts sys_video_opts_default(void);
+struct sys_fps_opts sys_fps_opts_default(void);
 struct sys_opts sys_opts_load(struct alloc alloc, struct alloc scratch, str8 path, str8 org, str8 name);

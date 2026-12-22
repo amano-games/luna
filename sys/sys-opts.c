@@ -40,6 +40,10 @@ b32 sys_opts_read(struct alloc alloc, jsmn_parser *r, struct sys_opts *data, str
 #define SYS_OPTS_SCREENSHOT_SAVE_PATH_KEY     "save-path"
 #define SYS_OPTS_SCREENSHOT_COLOR_PALLETE_KEY "colors"
 
+#define SYS_OPTS_FPS_KEY          "fps"
+#define SYS_OPTS_FPS_ENABLED_KEY  "enabled"
+#define SYS_OPTS_FPS_POSITION_KEY "position"
+
 #define SYS_OPTS_COLOR_PALLETE_BLACK_KEY "black"
 #define SYS_OPTS_COLOR_PALLETE_WHITE_KEY "white"
 #define SYS_OPTS_COLOR_PALLETE_CLEAR_KEY "clear"
@@ -73,6 +77,15 @@ sys_video_opts_default(void)
 		.filter        = SYS_VIDEO_FILTER_SHARP,
 		.display       = SYS_VIDEO_DISPLAY_WINDOWED,
 		.mouse_capture = false,
+	};
+}
+
+struct sys_fps_opts
+sys_fps_opts_default(void)
+{
+	return (struct sys_fps_opts){
+		.enabled  = true,
+		.position = SYS_FPS_POSITION_BOTTOM_LEFT,
 	};
 }
 
@@ -118,6 +131,7 @@ sys_opts_load(struct alloc alloc, struct alloc scratch, str8 path, str8 org, str
 
 		.recording   = sys_recording_opts_default(),
 		.screentshot = sys_screenshot_opts_default(),
+		.fps         = sys_fps_opts_default(),
 	};
 	res.recording.save_path   = default_save_path;
 	res.screentshot.save_path = default_save_path;
@@ -171,6 +185,12 @@ sys_opts_load(struct alloc alloc, struct alloc scratch, str8 path, str8 org, str
 		(int)display_label.size,
 		display_label.str,
 		res.video.mouse_capture ? "true" : "false");
+
+	log_info(
+		"sys-opts",
+		"loaded fps: enabled=%s position=%.*s",
+		res.fps.enabled ? "true" : "false",
+		str8_spread(SYS_FPS_POSITION_LABELS[res.fps.position]));
 
 	log_info(
 		"sys-opts",
@@ -267,6 +287,10 @@ sys_opts_write(struct alloc scratch, const struct sys_opts *opts, str8 path, str
 		"sys-opts",
 		"invalid recording compression");
 
+	dbg_check_warn(opts->fps.position > SYS_FPS_POSITION_NONE && opts->fps.position < SYS_FPS_POSITION_NUM_COUNT,
+		"sys-opts",
+		"invalid fps position");
+
 	str8 recording_path  = json_scape_raw_str8(scratch, opts->recording.save_path);
 	str8 screenshot_path = json_scape_raw_str8(scratch, opts->screentshot.save_path);
 
@@ -298,6 +322,10 @@ sys_opts_write(struct alloc scratch, const struct sys_opts *opts, str8 path, str
 		"  \"" SYS_OPTS_SCREENSHOT_KEY "\": {\n"
 		"    \"" SYS_OPTS_SCREENSHOT_SAVE_PATH_KEY "\": \"%.*s\",\n"
 		"    \"" SYS_OPTS_SCREENSHOT_COLOR_PALLETE_KEY "\": %.*s\n"
+		"  },\n"
+		"  \"" SYS_OPTS_FPS_KEY "\": {\n"
+		"    \"" SYS_OPTS_FPS_ENABLED_KEY "\": %s,\n"
+		"    \"" SYS_OPTS_FPS_POSITION_KEY "\": \"%.*s\"\n"
 		"  }\n"
 		"}\n",
 		(f64)opts->audio.volume,
@@ -315,7 +343,9 @@ sys_opts_write(struct alloc scratch, const struct sys_opts *opts, str8 path, str
 		str8_spread(recording_path),
 		str8_spread(recording_colors),
 		str8_spread(screenshot_path),
-		str8_spread(screenshot_colors));
+		str8_spread(screenshot_colors),
+		opts->fps.enabled ? "true" : "false",
+		str8_spread(SYS_FPS_POSITION_LABELS[opts->fps.position]));
 
 	dbg_check_warn(json.str && json.size <= U32_MAX, "sys-opts", "failed to serialize, json too big");
 	str8 dir = sys_path_to_config_path(scratch, str8_lit(""), org, name);
@@ -517,6 +547,25 @@ video_cb(jsmntok_t *key, ssize key_idx, jsmntok_t *value, ssize value_idx, void 
 }
 
 static void
+fps_cb(jsmntok_t *key, ssize key_idx, jsmntok_t *value, ssize value_idx, void *user)
+{
+	struct opts_parse_ctx *ctx = user;
+	str8 json                  = ctx->json;
+	struct sys_opts *data      = ctx->data;
+
+	if(json_eq(json, key, str8_lit(SYS_OPTS_FPS_ENABLED_KEY)) == 0) {
+		data->fps.enabled = json_parse_bool32(json, value);
+	} else if(json_eq(json, key, str8_lit(SYS_OPTS_FPS_POSITION_KEY)) == 0) {
+		for(i32 i = SYS_FPS_POSITION_NONE + 1; i < SYS_FPS_POSITION_NUM_COUNT; ++i) {
+			if(json_eq(json, value, SYS_FPS_POSITION_LABELS[i]) == 0) {
+				data->fps.position = (enum sys_fps_position)i;
+				break;
+			}
+		}
+	}
+}
+
+static void
 sys_opts_audio_cb(jsmntok_t *key, ssize key_idx, jsmntok_t *value, ssize value_idx, void *user)
 {
 	struct opts_parse_ctx *ctx = user;
@@ -566,6 +615,15 @@ sys_opts_cb(jsmntok_t *key, ssize key_idx, jsmntok_t *value, ssize value_idx, vo
 				ctx->token_count,
 				value_idx,
 				screenshot_cb,
+				user);
+		}
+	} else if(json_eq(json, key, str8_lit(SYS_OPTS_FPS_KEY)) == 0) {
+		if(value->type == JSMN_OBJECT) {
+			json_obj_foreach(
+				ctx->tokens,
+				ctx->token_count,
+				value_idx,
+				fps_cb,
 				user);
 		}
 	} else if(json_eq(json, key, str8_lit(SYS_OPTS_COLOR_PALLETE_KEY)) == 0) {

@@ -47,6 +47,7 @@ struct pd_state {
 	LCDBitmap *menu_bitmap;
 	struct pd_menu menu;
 	struct sys_process_info process_info;
+	struct sys_opts opts;
 };
 
 static struct pd_state PD_STATE;
@@ -87,6 +88,8 @@ eventHandler(PlaydateAPI *pd, PDSystemEvent event, u32 arg)
 	switch(event) {
 	case kEventInit:
 		PD = pd;
+
+		PD_STATE.opts.fps = sys_fps_opts_default();
 
 		PD_SYS_LOG_TO_CONSOLE          = PD->system->logToConsole;
 		PD_SYS_PARSE_STR               = PD->system->parseString;
@@ -789,8 +792,7 @@ sys_restart_request(void)
 struct sys_opts *
 sys_opts_get(void)
 {
-	static struct sys_opts opts;
-	return &opts;
+	return &PD_STATE.opts;
 }
 
 void

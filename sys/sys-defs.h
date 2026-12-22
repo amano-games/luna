@@ -8,9 +8,21 @@
 #define SYS_PD_DISPLAY_W 400
 #define SYS_PD_DISPLAY_H 240
 
-#define SYS_SHOW_FPS_NONE 0 // compile overlay out
-#define SYS_SHOW_FPS_FPS  1 // two-digit FPS
-#define SYS_SHOW_FPS_FULL 2 // FPS + UPS + miss + cpu ms
+#if !defined(SYS_FPS_SHOW)
+#define SYS_FPS_SHOW 0
+#endif
+
+#if !defined(SYS_FPS_ENABLED)
+#if BUILD_DEBUG || SYS_FPS_SHOW
+#define SYS_FPS_ENABLED 1
+#else
+#define SYS_FPS_ENABLED 0
+#endif
+#endif
+
+#if SYS_FPS_SHOW && !SYS_FPS_ENABLED
+#error "SYS_FPS_SHOW requires SYS_FPS_ENABLED"
+#endif
 
 #if !defined(SYS_HOT_RELOAD)
 #define SYS_HOT_RELOAD 0
@@ -59,7 +71,6 @@ struct sys_process_info {
 
 struct sys_timing {
 	u16 ups_target; // target update rate
-	u16 ups;        // updates updates/sec
 
 	u16 fps_target; // target frames/sec
 	u16 fps;        // mesured frames/sec
@@ -72,16 +83,7 @@ struct sys_timing {
 	u64 render_acc_us;
 	u64 stats_time_acc_us; // Accumulates time to measure 1 second window
 
-	u64 cpu_time_acc_us; // acc us spent in upd + audio over the current stats window
-	u64 drw_dt_acc_us;   // acc us spent in rendering (draw calls)
-
-	u16 ups_counter;  // update ticks executed in the current stats window(per second)
-	u16 drw_counter;  // frames drawn in the current stats window (per second)
-	u16 miss;         // callbacks in the last window that ran != 1 tick
-	u16 miss_counter; // current window
-
-	u64 ups_avg_cpu_us; // avg us per update tick (includes update + audio)
-	u64 drw_avg_cpu_us; // avg us per frame (render/draw)
+	u16 drw_counter; // frames drawn in the current stats window (per second)
 };
 
 #define APP_INIT(name)  void name(usize mem_max)

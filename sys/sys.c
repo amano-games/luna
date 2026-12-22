@@ -15,14 +15,7 @@
 #include "sys/steam/sys-steam.h"
 #include "sys/sys-hot-reload.h"
 #include "sys/sys-msg.h"
-
-#if !defined(SYS_SHOW_FPS)
-#if BUILD_DEBUG
-#define SYS_SHOW_FPS 2
-#else
-#define SYS_SHOW_FPS 0
-#endif
-#endif
+#include "sys/sys-opts.h"
 
 #define SYS_MEM_POISON_PATTERN 0xCD
 #define SYS_LOG_LABEL          "sys"
@@ -286,29 +279,15 @@ sys_internal_update(void)
 		sys->timing.acc_us = sys->timing.dt_cap_us;
 	}
 
-#if SYS_SHOW_FPS >= SYS_SHOW_FPS_FULL
-	u64 tu1   = sys_time_us();
-	u32 ticks = 0;
-#endif
-
 	while(sys->timing.acc_us >= sys->timing.dt_us) {
 		sys->timing.acc_us -= sys->timing.dt_us;
 		sys->tick++;
-		sys->timing.ups_counter++;
 
 		prof_block_start("upd", PROF_ANCHOR_SYS_UPD);
 		sys_steam_tick();
 		if(sys->app.is_valid) { sys->app.tick(sys->timing.dt_us); }
 		prof_block_end();
-
-#if SYS_SHOW_FPS >= SYS_SHOW_FPS_FULL
-		ticks++;
-#endif
 	}
-
-#if SYS_SHOW_FPS >= SYS_SHOW_FPS_FULL
-	if(ticks != 1) { sys->timing.miss_counter++; }
-#endif
 
 	b32 should_render = false;
 	if(sys->timing.render_dt_us <= sys->timing.render_acc_us) {
@@ -321,92 +300,39 @@ sys_internal_update(void)
 		should_render = true;
 	}
 
-#if SYS_SHOW_FPS >= SYS_SHOW_FPS_FULL
-	u64 tu2 = sys_time_us();
-	sys->timing.cpu_time_acc_us += tu2 - tu1;
-#endif
-
 	if(should_render) {
-#if SYS_SHOW_FPS >= SYS_SHOW_FPS_FULL
-		u64 tf1 = sys_time_us();
-#endif
-
 		prof_block_start("drw", PROF_ANCHOR_SYS_DRW);
 		if(sys->app.is_valid) { sys->app.draw(); }
 		prof_block_end();
 
-#if SYS_SHOW_FPS
-#if SYS_SHOW_FPS >= SYS_SHOW_FPS_FULL
-		u64 tf2 = sys_time_us();
-		sys->timing.drw_dt_acc_us += tf2 - tf1;
-#endif
+#if SYS_FPS_ENABLED
 		sys->timing.drw_counter++;
 
-		u32 fps = MIN((u32)sys->timing.fps, 99u);
-#if SYS_SHOW_FPS >= SYS_SHOW_FPS_FULL
-		u32 ups        = MIN((u32)sys->timing.ups, 99u);
-		u32 miss       = MIN((u32)sys->timing.miss, 99u);
-		u32 upd_ms     = (u32)MIN(sys->timing.ups_avg_cpu_us / 1000u, 99u);
-		u32 drw_ms     = (u32)MIN(sys->timing.drw_avg_cpu_us / 1000u, 99u);
-		char overlay[] = {
-			(char)('0' + (fps / 10)),
-			(char)('0' + (fps % 10)),
-			' ',
-			'U',
-			(char)('0' + (ups / 10)),
-			(char)('0' + (ups % 10)),
-			' ',
-			'M',
-			(char)('0' + (miss / 10)),
-			(char)('0' + (miss % 10)),
-			' ',
-			'u',
-			(char)('0' + (upd_ms / 10)),
-			(char)('0' + (upd_ms % 10)),
-			' ',
-			'd',
-			(char)('0' + (drw_ms / 10)),
-			(char)('0' + (drw_ms % 10)),
-			'\0',
-		};
-		sys_blit_text(&SYS, overlay, 0, 29);
-#else
-		char fps_str[] = {
-			(char)('0' + (fps / 10)),
-			(char)('0' + (fps % 10)),
-			'\0',
-		};
-		sys_blit_text(&SYS, fps_str, 0, 29);
-#endif
+		const struct sys_fps_opts *fps_opts = &sys_opts_get()->fps;
+		if(SYS_FPS_SHOW || fps_opts->enabled) {
+			u32 fps        = MIN((u32)sys->timing.fps, 99u);
+			char fps_str[] = {
+				(char)('0' + (fps / 10)),
+				(char)('0' + (fps % 10)),
+				'\0',
+			};
+			enum sys_fps_position pos = fps_opts->position;
+			v2_i32 res                = sys_resolution_get();
+			b32 right                 = pos == SYS_FPS_POSITION_TOP_RIGHT || pos == SYS_FPS_POSITION_BOTTOM_RIGHT;
+			b32 top                   = pos == SYS_FPS_POSITION_TOP_LEFT || pos == SYS_FPS_POSITION_TOP_RIGHT;
+			i32 x                     = right ? (res.x >> 3) - (i32)(ARRLEN(fps_str) - 1) : 0;
+			i32 y                     = top ? 0 : (res.y >> 3) - 1;
+			sys_blit_text(&SYS, fps_str, x, y);
+		}
 #endif
 	}
 
-#if SYS_SHOW_FPS
+#if SYS_FPS_ENABLED
 	sys->timing.stats_time_acc_us += time_delta;
 	if(1000000u <= sys->timing.stats_time_acc_us) {
 		sys->timing.stats_time_acc_us -= 1000000u;
 		sys->timing.fps         = sys->timing.drw_counter;
 		sys->timing.drw_counter = 0;
-
-#if SYS_SHOW_FPS >= SYS_SHOW_FPS_FULL
-		sys->timing.ups          = sys->timing.ups_counter;
-		sys->timing.miss         = sys->timing.miss_counter;
-		sys->timing.ups_counter  = 0;
-		sys->timing.miss_counter = 0;
-		// no u16 cast: these fields are u32 microseconds and a slow tick can exceed 65 ms
-		if(0 < sys->timing.ups) {
-			sys->timing.ups_avg_cpu_us = sys->timing.cpu_time_acc_us / sys->timing.ups;
-		} else {
-			sys->timing.ups_avg_cpu_us = U16_MAX;
-		}
-		if(0 < sys->timing.fps) {
-			sys->timing.drw_avg_cpu_us = sys->timing.drw_dt_acc_us / sys->timing.fps;
-		} else {
-			sys->timing.drw_avg_cpu_us = U16_MAX;
-		}
-		sys->timing.drw_dt_acc_us   = 0;
-		sys->timing.cpu_time_acc_us = 0;
-#endif
 	}
 #endif
 
@@ -453,7 +379,7 @@ sys_prof_anchor_add(enum prof_anchor_sys idx, const char *label, u64 dt)
 void
 sys_internal_audio(i16 *lbuf, i16 *rbuf, i32 len)
 {
-#if PROF || SYS_SHOW_FPS >= SYS_SHOW_FPS_FULL
+#if PROF
 	u64 tu1 = sys_time_us();
 #endif
 
@@ -471,17 +397,8 @@ sys_internal_audio(i16 *lbuf, i16 *rbuf, i32 len)
 	}
 #endif
 
-#if PROF || SYS_SHOW_FPS >= SYS_SHOW_FPS_FULL
-	u64 tu2 = sys_time_us();
-	u64 dt  = tu2 - tu1;
-#endif
-
-#if SYS_SHOW_FPS >= SYS_SHOW_FPS_FULL
-	SYS.timing.cpu_time_acc_us += dt;
-#endif
-
 #if PROF
-	sys_prof_anchor_add(PROF_ANCHOR_SYS_AUD, "aud mix", dt);
+	sys_prof_anchor_add(PROF_ANCHOR_SYS_AUD, "aud mix", sys_time_us() - tu1);
 #endif
 }
 
