@@ -18,6 +18,25 @@
 #endif
 #endif
 
+#if PD_DEVICE
+#define DEBUG_BREAK() ((void)0)
+#elif defined(__clang__)
+#define DEBUG_BREAK() __builtin_debugtrap()
+#elif (defined(__GNUC__) || defined(__TINYC__)) && (defined(__x86_64__) || defined(__i386__))
+#define DEBUG_BREAK() __asm__ volatile("int3")
+#elif defined(__GNUC__) && defined(__aarch64__)
+#define DEBUG_BREAK() __asm__ volatile("brk #0xf000")
+#elif defined(_MSC_VER) && _MSC_VER
+#define DEBUG_BREAK() __debugbreak()
+#else
+#define DEBUG_BREAK() ((void)0)
+#endif
+
+#define DEBUG_BREAK_IF(c) \
+	do { \
+		if(c) DEBUG_BREAK(); \
+	} while(0)
+
 #define dbg_static_assert(C, ID) static u8 LUNA_CONCAT(ID, __LINE__)[(C) ? 1 : -1]
 
 // TODO: move to log_panic
