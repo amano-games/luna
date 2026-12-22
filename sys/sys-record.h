@@ -18,7 +18,9 @@ struct recording_aud {
 	ssize idx;
 	ssize len;
 	ssize cap;
-	f32 *frames;
+	i32 rate;
+	b32 frozen;
+	i16 *samples;
 };
 
 struct sys_recording {
@@ -51,17 +53,43 @@ error:;
 b32
 recording_aud_ini(
 	struct alloc alloc,
-	struct recording_aud *gfx,
+	struct recording_aud *aud,
 	ssize count)
 {
-	b32 res     = false;
-	gfx->cap    = count;
-	gfx->len    = 0;
-	gfx->idx    = 0;
-	gfx->frames = alloc_arr_clr(alloc, gfx->frames, gfx->cap);
-	dbg_check_mem(gfx->frames, "sys-recording");
+	b32 res      = false;
+	aud->cap     = count;
+	aud->len     = 0;
+	aud->idx     = 0;
+	aud->samples = alloc_arr_clr(alloc, aud->samples, aud->cap);
+	dbg_check_mem(aud->samples, "sys-recording");
 	res = true;
 error:;
+	return res;
+}
+
+static inline void
+recording_aud_record(struct recording_aud *rec, const i16 *src, ssize n)
+{
+	if(!rec->samples || rec->cap <= 0 || rec->frozen) return;
+	if(n > rec->cap) {
+		src += n - rec->cap;
+		n = rec->cap;
+	}
+	ssize first = MIN(n, rec->cap - rec->idx);
+	mcpy(rec->samples + rec->idx, src, first * sizeof(i16));
+	mcpy(rec->samples, src + first, (n - first) * sizeof(i16));
+	rec->idx = (rec->idx + n) % rec->cap;
+	rec->len = MIN(rec->len + n, rec->cap);
+}
+
+static inline b32
+recording_aud_write_tail(struct recording_aud *rec, ssize n, FILE *file)
+{
+	n           = MIN(n, rec->len);
+	ssize start = (rec->idx + rec->cap - n) % rec->cap;
+	ssize first = MIN(n, rec->cap - start);
+	b32 res     = fwrite(rec->samples + start, sizeof(i16), (size_t)first, file) == (size_t)first;
+	res         = res && fwrite(rec->samples, sizeof(i16), (size_t)(n - first), file) == (size_t)(n - first);
 	return res;
 }
 
@@ -83,14 +111,20 @@ sys_recording_write(
 	enum sys_recording_compression compression,
 	i32 scale,
 	struct gfx_col_palette colors,
+	struct recording_aud *aud,
 	str8 path)
 {
 	if(!recording || recording->len == 0) return;
+	if(format == SYS_RECORDING_FORMAT_GIF || (aud && (aud->rate <= 0 || aud->len == 0))) {
+		aud = NULL;
+	}
 
 	int w = recording->frames[0].w;
 	int h = recording->frames[0].h;
 
-	FILE *pipe = NULL;
+	FILE *pipe     = NULL;
+	str8 aud_path  = {0};
+	b32 has_audio  = false;
 
 	// Construct ffmpeg command
 	i32 fps                   = sys_ups_target_get();
@@ -107,6 +141,23 @@ sys_recording_write(
 	str8_list_pushf(scratch, &cmd_list, "-s %dx%d", w, h);
 	str8_list_pushf(scratch, &cmd_list, "-r %d", fps);
 	str8_list_pushf(scratch, &cmd_list, "-i -");
+
+	if(aud) {
+		aud_path       = str8_fmt_push(scratch, "%.*s.raw", str8_spread(path));
+		FILE *aud_file = fopen((char *)aud_path.str, "wb");
+		if(aud_file) {
+			ssize count = recording->len * aud->rate / MAX(fps, 1);
+			has_audio   = recording_aud_write_tail(aud, count, aud_file);
+			fclose(aud_file);
+		}
+		if(has_audio) {
+			str8_list_pushf(scratch, &cmd_list, "-f s16le -ar %d -ac 1", (int)aud->rate);
+			str8_list_pushf(scratch, &cmd_list, "-i \"%.*s\"", str8_spread(aud_path));
+			str8_list_pushf(scratch, &cmd_list, "-map 0:v -map 1:a");
+		} else {
+			log_warn("sys-recording", "Failed to write audio: %.*s", str8_spread(aud_path));
+		}
+	}
 
 	if(format == SYS_RECORDING_FORMAT_GIF) {
 		u32 col_black = colors.colors[GFX_COL_BLACK] >> 8;
@@ -132,6 +183,7 @@ sys_recording_write(
 		str8_list_pushf(scratch, &cmd_list, "-preset slow");
 		str8_list_pushf(scratch, &cmd_list, "-qp 0");
 		str8_list_pushf(scratch, &cmd_list, "-pix_fmt rgb24");
+		if(has_audio) { str8_list_pushf(scratch, &cmd_list, "-c:a alac"); }
 		str8_list_pushf(scratch, &cmd_list, "-movflags +faststart");
 	} else {
 		str8_list_pushf(scratch, &cmd_list, "-s %dx%d", w * scale, h * scale);
@@ -141,6 +193,7 @@ sys_recording_write(
 		str8_list_pushf(scratch, &cmd_list, "-tune animation");
 		str8_list_pushf(scratch, &cmd_list, "-crf 12");
 		str8_list_pushf(scratch, &cmd_list, "-pix_fmt yuv420p");
+		if(has_audio) { str8_list_pushf(scratch, &cmd_list, "-c:a aac -b:a 256k"); }
 		str8_list_pushf(scratch, &cmd_list, "-movflags +faststart");
 	}
 
@@ -167,5 +220,8 @@ sys_recording_write(
 error:;
 	if(pipe) {
 		pclose(pipe);
+	}
+	if(aud_path.str) {
+		remove((char *)aud_path.str);
 	}
 }

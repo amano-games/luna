@@ -35,6 +35,7 @@ struct sys_recording_opts {
 	str8 save_path;
 	i32 seconds_count;
 	struct gfx_col_palette colors;
+	b32 audio;
 };
 
 enum sys_video_scaling {

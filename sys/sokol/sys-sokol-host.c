@@ -59,10 +59,11 @@
 // #define SOKOL_DISABLE_AUDIO
 #endif
 
-// #define SOKOL_DBG_AUDIO
 // #define SOKOL_AUDIO_FRAMES        256
 #define SOKOL_AUDIO_CHANNEL_COUNT 1
 #define SOKOL_AUDIO_BUFFER_CAP    0x1000
+
+#define SOKOL_RECORDING_AUDIO_RATE_MAX 48000
 
 #if BUILD_DEBUG
 #define SOKOL_RECORDING_ENABLED
@@ -268,6 +269,11 @@ sokol_init(void)
 		.logger.func = sys_log,
 		.stream_cb   = sokol_stream_cb,
 	});
+#if defined(SOKOL_RECORDING_ENABLED)
+	sys_audio_lock();
+	SYS_RECORDING_STATE.aud.rate = saudio_sample_rate();
+	sys_audio_unlock();
+#endif
 #endif
 
 	/* a pass action to framebuffer to black */
@@ -382,6 +388,10 @@ sokol_event(const sapp_event *ev)
 			struct recording_1b *rec = &SYS_RECORDING_STATE.gfx;
 			rec->idx                 = 0;
 			rec->len                 = 0;
+			sys_audio_lock();
+			SYS_RECORDING_STATE.aud.idx = 0;
+			SYS_RECORDING_STATE.aud.len = 0;
+			sys_audio_unlock();
 #endif
 		} break;
 		case SAPP_KEYCODE_F9: {
@@ -396,6 +406,10 @@ sokol_event(const sapp_event *ev)
 				SYS_APP_NAME,
 				sys_path_timestamp(scratch).str,
 				str8_spread(SYS_RECORDING_FORMAT_LABELS[SOKOL_STATE.opts.recording.format]));
+			struct recording_aud *aud = SOKOL_STATE.opts.recording.audio ? &SYS_RECORDING_STATE.aud : NULL;
+			sys_audio_lock();
+			SYS_RECORDING_STATE.aud.frozen = true;
+			sys_audio_unlock();
 			sys_recording_write(
 				scratch,
 				&SYS_RECORDING_STATE.gfx,
@@ -403,7 +417,11 @@ sokol_event(const sapp_event *ev)
 				SOKOL_STATE.opts.recording.compression,
 				SOKOL_STATE.opts.recording.scale,
 				SOKOL_STATE.opts.recording.colors,
+				aud,
 				path);
+			sys_audio_lock();
+			SYS_RECORDING_STATE.aud.frozen = false;
+			sys_audio_unlock();
 #endif
 		} break;
 		case SAPP_KEYCODE_F12: {
@@ -565,6 +583,13 @@ sokol_stream_cb(f32 *buffer, int num_frames, int num_channels)
 		mclr_array(rbuf);
 
 		sys_internal_audio(lbuf, rbuf, num_frames);
+#if defined(SOKOL_RECORDING_ENABLED)
+		if(SOKOL_STATE.opts.recording.audio) {
+			sys_audio_lock();
+			recording_aud_record(&SYS_RECORDING_STATE.aud, lbuf, num_frames);
+			sys_audio_unlock();
+		}
+#endif
 
 		f32 *s = buffer;
 		i16 *l = lbuf;
@@ -668,17 +693,6 @@ sokol_frame(void)
 			sokol_record_frame();
 #endif
 		}
-
-#if defined(SOKOL_RECORDING_ENABLED) && defined(SOKOL_DBG_AUDIO)
-		// Draw the waveform before uploading the debug buffer.
-		struct recording_aud *rec = &SYS_RECORDING_STATE.recording_aud;
-		struct gfx_ctx ctx        = SOKOL_STATE.dbg_ctx;
-		for(ssize i = 0; i < rec->len; ++i) {
-			i32 x = (f32)((f32)i / (f32)rec->cap) * sys_resolution.x;
-			i32 y = (sys_resolution.y * 0.5f) + (rec->frames[i] * 1000.0f);
-			gfx_cir(ctx, x, y, 1, PRIM_MODE_WHITE);
-		}
-#endif
 	} else if(SOKOL_STATE.status == SOKOL_STATUS_PAUSED) {
 		b32 is_finished = sys_pause_drw(&SOKOL_STATE.pause, SOKOL_STATE.frame_ctx, sys_time_us());
 		if(is_finished) {
@@ -772,13 +786,13 @@ sokol_cleanup(void)
 	sys_log_close();
 	sys_free(SOKOL_STATE.marena.buf);
 	sys_free(SOKOL_STATE.frame_marena.buf);
-#if defined(SOKOL_RECORDING_ENABLED)
-	sys_free(SOKOL_STATE.recording_marena.buf);
-#endif
 	sys_free(SOKOL_STATE.scratch_marena.buf);
 	sg_shutdown();
 #if !defined(SOKOL_DISABLE_AUDIO)
 	saudio_shutdown();
+#endif
+#if defined(SOKOL_RECORDING_ENABLED)
+	sys_free(SOKOL_STATE.recording_marena.buf);
 #endif
 }
 
@@ -1398,11 +1412,16 @@ sokol_res_cpu_ini(v2_i32 size)
 		u32 ups          = SYS_DEFAULT_UPS;
 		ssize frames     = (ssize)ups * MAX(SOKOL_STATE.opts.recording.seconds_count, 1);
 		ssize frame_size = tex_mem_size(size.x, size.y, TEX_FMT_1B_OPAQUE) + MEM_ALIGN_PD_CACHE;
-		ssize mem_size   = (frames + 1) * frame_size + frames * (ssize)(sizeof(struct tex) + sizeof(f32)) + MKILOBYTE(64);
+		ssize aud_count  = (ssize)SOKOL_RECORDING_AUDIO_RATE_MAX * MAX(SOKOL_STATE.opts.recording.seconds_count, 1);
+		ssize mem_size   = (frames + 1) * frame_size + frames * (ssize)sizeof(struct tex) + aud_count * (ssize)sizeof(i16) + MKILOBYTE(64);
+		sys_audio_lock();
+		i32 rate                = SYS_RECORDING_STATE.aud.rate;
+		SYS_RECORDING_STATE.aud = (struct recording_aud){0};
 		if(SOKOL_STATE.recording_marena.buf) {
 			sys_free(SOKOL_STATE.recording_marena.buf);
 			SOKOL_STATE.recording_marena = (struct marena){0};
 		}
+		sys_audio_unlock();
 		void *mem = sys_alloc(NULL, (usize)mem_size, MEM_ALIGN_PD_CACHE);
 
 		dbg_check(mem, "sokol", "Failed to allocate recording arena (%d seconds)", (int)SOKOL_STATE.opts.recording.seconds_count);
@@ -1413,7 +1432,12 @@ sokol_res_cpu_ini(v2_i32 size)
 
 		dbg_check(SOKOL_STATE.recording_frame.px1b, "sokol", "Failed to create recording frame");
 		dbg_check(recording_1b_ini(alloc, &SYS_RECORDING_STATE.gfx, frames, size), "sokol", "Failed to create recording history");
-		dbg_check(recording_aud_ini(alloc, &SYS_RECORDING_STATE.aud, frames), "sokol", "Failed to create audio history");
+		struct recording_aud aud = {0};
+		dbg_check(recording_aud_ini(alloc, &aud, aud_count), "sokol", "Failed to create audio history");
+		sys_audio_lock();
+		aud.rate                = rate;
+		SYS_RECORDING_STATE.aud = aud;
+		sys_audio_unlock();
 	}
 #endif
 

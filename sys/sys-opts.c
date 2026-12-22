@@ -35,6 +35,7 @@ b32 sys_opts_read(struct alloc alloc, jsmn_parser *r, struct sys_opts *data, str
 #define SYS_OPTS_RECORDING_SCALE_KEY         "scale"
 #define SYS_OPTS_RECORDING_SAVE_PATH_KEY     "save-path"
 #define SYS_OPTS_RECORDING_COLOR_PALLETE_KEY "colors"
+#define SYS_OPTS_RECORDING_AUDIO_KEY         "audio"
 
 #define SYS_OPTS_SCREENSHOT_KEY               "screenshot"
 #define SYS_OPTS_SCREENSHOT_SAVE_PATH_KEY     "save-path"
@@ -61,6 +62,7 @@ sys_recording_opts_default(void)
 		.compression   = SYS_RECORDING_COMPRESSION_LOSSLESS,
 		.scale         = SYS_RECORDING_SCALE_DEFAULT,
 		.seconds_count = SYS_RECORDING_SECONDS_DEFAULT,
+		.audio         = true,
 		.colors.colors = {
 			[GFX_COL_BLACK] = COL_U32_BLACK,
 			[GFX_COL_WHITE] = COL_U32_WHITE,
@@ -210,6 +212,7 @@ sys_opts_load(struct alloc alloc, struct alloc scratch, str8 path, str8 org, str
 		" compression: %.*s\n"
 		" scale: %d\n"
 		" seconds: %d\n"
+		" audio: %s\n"
 		" colors: %.*s,%.*s,%.*s\n"
 		" save path:%.*s",
 
@@ -217,6 +220,7 @@ sys_opts_load(struct alloc alloc, struct alloc scratch, str8 path, str8 org, str
 		str8_spread(SYS_RECORDING_COMPRESSION_LABELS[res.recording.compression]),
 		(int)res.recording.scale,
 		(int)res.recording.seconds_count,
+		res.recording.audio ? "true" : "false",
 
 		(int)recording_colors[GFX_COL_BLACK].size,
 		recording_colors[GFX_COL_BLACK].str,
@@ -317,6 +321,7 @@ sys_opts_write(struct alloc scratch, const struct sys_opts *opts, str8 path, str
 		"    \"" SYS_OPTS_RECORDING_SCALE_KEY "\": %d,\n"
 		"    \"" SYS_OPTS_RECORDING_SECONDS_COUNT_KEY "\": %d,\n"
 		"    \"" SYS_OPTS_RECORDING_SAVE_PATH_KEY "\": \"%.*s\",\n"
+		"    \"" SYS_OPTS_RECORDING_AUDIO_KEY "\": %s,\n"
 		"    \"" SYS_OPTS_RECORDING_COLOR_PALLETE_KEY "\": %.*s\n"
 		"  },\n"
 		"  \"" SYS_OPTS_SCREENSHOT_KEY "\": {\n"
@@ -341,6 +346,7 @@ sys_opts_write(struct alloc scratch, const struct sys_opts *opts, str8 path, str
 		opts->recording.scale,
 		opts->recording.seconds_count,
 		str8_spread(recording_path),
+		opts->recording.audio ? "true" : "false",
 		str8_spread(recording_colors),
 		str8_spread(screenshot_path),
 		str8_spread(screenshot_colors),
@@ -451,6 +457,8 @@ recording_cb(jsmntok_t *key, ssize key_idx, jsmntok_t *value, ssize value_idx, v
 		data->recording.seconds_count = json_parse_i32(json, value);
 	} else if(json_eq(json, key, str8_lit(SYS_OPTS_RECORDING_SAVE_PATH_KEY)) == 0) {
 		data->recording.save_path = json_str8_cpy_push(json, value, alloc, json_copy_unescape);
+	} else if(json_eq(json, key, str8_lit(SYS_OPTS_RECORDING_AUDIO_KEY)) == 0) {
+		data->recording.audio = json_parse_bool32(json, value);
 	} else if(json_eq(json, key, str8_lit("colors")) == 0) {
 		if(value->type == JSMN_OBJECT) {
 			struct {
