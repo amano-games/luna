@@ -145,8 +145,8 @@ mem_prof_report_create(struct alloc alloc, enum mem_prof_sort sort, u32 cols)
 	res->sort = sort;
 	res->cols = (cols | MEM_PROF_COL_BIT(MEM_PROF_COL_NAME)) & MEM_PROF_COL_ALL;
 
-	ssize count                   = MEM_PROF_TABLE.count;
-	b8 pushed[MEM_PROF_TABLE_CAP] = {0};
+	ssize count                     = MEM_PROF_TABLE.count;
+	b8 pushed[MEM_PROF_TABLE_CAP]   = {0};
 	i32 parents[MEM_PROF_TABLE_CAP] = {0};
 
 	for(ssize i = 0; i < count; ++i) {

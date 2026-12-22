@@ -46,10 +46,10 @@ error:;
 b32
 aseprite_to_assets(const str8 in_path, const str8 out_path, struct alloc scratch, enum asset_flag flag)
 {
-	b32 res    = false;
-	ase_t *ase = cute_aseprite_load_from_file((char *)in_path.str, NULL);
-	dbg_check(ase, "aseprite", "failed to load file %.*s", str8_spread(in_path));
+	b32 res                = false;
 	struct asset_blob blob = {0};
+	ase_t *ase             = cute_aseprite_load_from_file((char *)in_path.str, NULL);
+	dbg_check(ase, "aseprite", "failed to load file %.*s", str8_spread(in_path));
 
 	{
 		str8 out_file_path = path_make_file_name_with_ext(scratch, out_path, str8_lit(TEX_EXT));

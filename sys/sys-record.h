@@ -122,9 +122,9 @@ sys_recording_write(
 	int w = recording->frames[0].w;
 	int h = recording->frames[0].h;
 
-	FILE *pipe     = NULL;
-	str8 aud_path  = {0};
-	b32 has_audio  = false;
+	FILE *pipe    = NULL;
+	str8 aud_path = {0};
+	b32 has_audio = false;
 
 	// Construct ffmpeg command
 	i32 fps                   = sys_ups_target_get();

@@ -143,10 +143,11 @@ struct gfx_col_lut
 asset_gen_load_palette_map(str8 path)
 {
 	struct gfx_col_lut res = {0};
+	stbi_uc *data          = NULL;
 	dbg_check(path.size > 0, "asset-gen", "palette path empty");
 
 	i32 w, h, n;
-	stbi_uc *data = stbi_load((char *)path.str, &w, &h, &n, 4);
+	data = stbi_load((char *)path.str, &w, &h, &n, 4);
 	dbg_check(data, "asset-gen", "palette failed to load: %.*s", str8_spread(path));
 	dbg_check(h < 4 && w > 2 && w < (U8_MAX - 1), "asset-gen", "palette wrong dimensions (%dx%d): %.*s", w, h, str8_spread(path));
 
